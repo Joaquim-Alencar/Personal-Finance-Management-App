@@ -65,7 +65,7 @@ The application is organized into five main areas:
 - **Transactions** — Transaction history, categorization, and filtering.
 - **New Transaction** — Register income and expenses.
 - **Goals** — Create, manage, and monitor financial goals.
-- **Profile** — User preferences and application settings.
+- **Analytics** — financial activity through charts and statistics.
 
 Additional functionality includes recurring payment management.
 
