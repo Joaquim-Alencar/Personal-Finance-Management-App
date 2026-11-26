@@ -1,5 +1,9 @@
 # 💰 Fingest — Personal Finance Management App
 
+<p align="center">
+  <img src="assets/Fingest-Finance-App-Showcase.png" alt="Fingest App Preview" width="100%">
+</p>
+
 **Fingest** is a cross-platform mobile application designed to simplify personal finance management and help users gain better control over their financial habits.
 
 Built with **React Native, Expo, and TypeScript**, Fingest allows users to track income and expenses, organize transactions, analyze spending patterns, manage financial goals, and monitor recurring payments through a modern and intuitive interface.
