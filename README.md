@@ -1,7 +1,7 @@
 # 💰 Fingest — Personal Finance Management App
 
 <p align="center">
-  <img src="assets/Fingest-Finance-App-Showcase.png" alt="Fingest App Preview" width="100%">
+  <img src="assets/images/Fingest-Finance-App-Showcase.png" alt="Fingest App Preview" width="100%">
 </p>
 
 **Fingest** is a cross-platform mobile application designed to simplify personal finance management and help users gain better control over their financial habits.
