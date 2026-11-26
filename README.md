@@ -7,7 +7,7 @@
 ## 📲 Download
 
 <p align="center">
-  <a href="---">
+  <a href="https://expo.dev/accounts/joaquimalencar/projects/fingest/builds/294d2e32-6718-43ec-a135-9529bc038e98">
     <img src="https://img.shields.io/badge/Download-Android_APK-6758FF?style=for-the-badge&logo=android&logoColor=white" />
   </a>
 </p>
