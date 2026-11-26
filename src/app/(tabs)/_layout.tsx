@@ -28,7 +28,7 @@ export default function TabLayout() {
         <Tabs.Screen
           name="index"
           options={{
-            title: 'Home',
+            title: 'Inicio',
 
             tabBarIcon: ({ color, size }) => (
               <Ionicons
@@ -43,7 +43,7 @@ export default function TabLayout() {
         <Tabs.Screen
           name="transaction"
           options={{
-            title: 'Transactions',
+            title: 'Transações',
 
             tabBarIcon: ({ color, size }) => (
               <Ionicons
@@ -58,7 +58,7 @@ export default function TabLayout() {
         <Tabs.Screen
           name="newtransaction"
           options={{
-            title: 'New Transaction',
+            title: 'Adicionar',
 
             tabBarIcon: ({ color, size }) => (
               <Ionicons
@@ -73,7 +73,7 @@ export default function TabLayout() {
         <Tabs.Screen
           name="goals"
           options={{
-            title: 'goals',
+            title: 'Metas',
 
             tabBarIcon: ({ color, size }) => (
               <Ionicons
@@ -88,11 +88,11 @@ export default function TabLayout() {
         <Tabs.Screen
           name="profile"
           options={{
-            title: 'Profile',
+            title: 'Estatisticas',
 
             tabBarIcon: ({ color, size }) => (
               <Ionicons
-                name="person-outline"
+                name="trending-up-outline"
                 size={size}
                 color={color}
               />

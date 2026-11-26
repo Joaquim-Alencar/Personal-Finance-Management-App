@@ -19,6 +19,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
 import {
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -161,6 +162,8 @@ export default function HomeScreen() {
       ? 'trending-down'
       : 'remove';
 
+
+
   // --------------------------------------------------
   // Renderização
   // --------------------------------------------------
@@ -256,7 +259,7 @@ export default function HomeScreen() {
       {/* ==================================================
           RECEITAS / DESPESAS
       ================================================== */}
-
+      <Pressable onPress={() => router.push('/profile')}>
       <View style={styles.summaryRow}>
 
         {/* Receitas */}
@@ -331,6 +334,7 @@ export default function HomeScreen() {
           </View>
         </View>
       </View>
+      </Pressable>
 
       {/* ==================================================
           COBRANÇAS RECORRENTES

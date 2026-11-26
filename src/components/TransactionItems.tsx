@@ -242,7 +242,7 @@ function CategoryExpenseChart({
           />
 
           <Text style={styles.chartEmptyText}>
-            Ainda não existem despesas nesta categoria
+            Ainda não existem despesas com esta categoria e descrição
             nos últimos 12 meses.
           </Text>
         </View>
@@ -264,6 +264,9 @@ export default function TransactionItem({
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [chartLoading, setChartLoading] = useState(false);
   const [chartData, setChartData] = useState<MonthlyExpense[]>([]);
+  const [matchingTransactions, setMatchingTransactions] = useState<
+    Awaited<ReturnType<typeof getTransactions>>
+  >([]);
 
   const categoryData =
     categoryInfo[category.toLowerCase()] ??
@@ -289,6 +292,23 @@ export default function TransactionItem({
       setChartLoading(true);
 
       const transactions = await getTransactions();
+
+      // Encontrar todas as despesas com a mesma categoria e descrição.
+      const matching = transactions
+        .filter(
+          (transaction) =>
+            transaction.type === 'despesa' &&
+            transaction.category.trim().toLowerCase() ===
+              category.trim().toLowerCase() &&
+            transaction.description.trim().toLowerCase() ===
+              description.trim().toLowerCase()
+        )
+        .sort(
+          (a, b) =>
+            new Date(b.date).getTime() - new Date(a.date).getTime()
+        );
+
+      setMatchingTransactions(matching);
 
       const now = new Date();
 
@@ -320,13 +340,15 @@ export default function TransactionItem({
         1
       );
 
-      // Somar apenas despesas da mesma categoria.
+      // Somar apenas despesas da mesma categoria e descrição.
 
       transactions.forEach((transaction) => {
         if (
           transaction.type !== 'despesa' ||
-          transaction.category.toLowerCase() !==
-            category.toLowerCase()
+          transaction.category.trim().toLowerCase() !==
+            category.trim().toLowerCase() ||
+          transaction.description.trim().toLowerCase() !==
+            description.trim().toLowerCase()
         ) {
           return;
         }
@@ -591,10 +613,10 @@ export default function TransactionItem({
 
               <View style={styles.divider} />
 
-              {/* GRÁFICO DA CATEGORIA */}
+              {/* GRÁFICO DA CATEGORIA E DESCRIÇÃO */}
 
               <Text style={styles.sectionTitle}>
-                Gastos em {categoryData.name}
+                Gastos em {description || categoryData.name}
               </Text>
 
               <Text style={styles.chartSubtitle}>
@@ -613,6 +635,78 @@ export default function TransactionItem({
                   color={categoryData.color}
                 />
               )}
+
+              {/* HISTÓRICO DE COMPRAS */}
+
+              <View style={styles.purchaseHistory}>
+                <Text style={styles.sectionTitle}>
+                  Histórico de compras
+                </Text>
+
+                <Text style={styles.chartSubtitle}>
+                  Todas as despesas com esta categoria e descrição
+                </Text>
+
+                {chartLoading ? (
+                  <View style={styles.chartLoading}>
+                    <Text style={styles.chartEmptyText}>
+                      A carregar compras...
+                    </Text>
+                  </View>
+                ) : matchingTransactions.length === 0 ? (
+                  <View style={styles.chartEmpty}>
+                    <Ionicons
+                      name="receipt-outline"
+                      size={30}
+                      color={colors.textMuted}
+                    />
+                    <Text style={styles.chartEmptyText}>
+                      Ainda não existem compras registadas.
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.purchaseList}>
+                    {matchingTransactions.map((transaction, index) => (
+                      <View
+                        key={transaction.id}
+                        style={[
+                          styles.purchaseItem,
+                          index === matchingTransactions.length - 1 &&
+                            styles.purchaseItemLast,
+                        ]}
+                      >
+                        <View style={styles.purchaseIcon}>
+                          <Ionicons
+                            name={categoryData.icon}
+                            size={19}
+                            color={categoryData.color}
+                          />
+                        </View>
+
+                        <View style={styles.purchaseInfo}>
+                          <Text style={styles.purchaseName}>
+                            {transaction.description || 'Sem descrição'}
+                          </Text>
+                          <Text style={styles.purchaseDate}>
+                            {new Date(transaction.date).toLocaleDateString(
+                              'pt-PT',
+                              {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                              }
+                            )}
+                          </Text>
+                        </View>
+
+                        <Text style={styles.purchaseValue}>
+                          -{formatMoney(transaction.value)} €
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
 
             </ScrollView>
           </View>
@@ -861,5 +955,63 @@ const styles = StyleSheet.create({
   chartLoading: {
     paddingVertical: 30,
     alignItems: 'center',
+  },
+
+  // HISTÓRICO DE COMPRAS
+
+  purchaseHistory: {
+    marginTop: 25,
+  },
+
+  purchaseList: {
+    backgroundColor: colors.surfaceLight,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    marginTop: 5,
+  },
+
+  purchaseItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+
+  purchaseItemLast: {
+    borderBottomWidth: 0,
+  },
+
+  purchaseIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 11,
+  },
+
+  purchaseInfo: {
+    flex: 1,
+  },
+
+  purchaseName: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
+  purchaseDate: {
+    color: colors.textMuted,
+    fontSize: 11,
+    marginTop: 4,
+  },
+
+  purchaseValue: {
+    color: colors.expense,
+    fontSize: 13,
+    fontWeight: 'bold',
+    marginLeft: 8,
   },
 });

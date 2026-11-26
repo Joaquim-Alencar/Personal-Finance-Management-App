@@ -85,6 +85,8 @@ const getAreaIcon = (area: string): keyof typeof Ionicons.glyphMap => {
 export default function Goals() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [savedAmounts, setSavedAmounts] = useState<Record<string, number>>({});
+  const [lastContributionDates, setLastContributionDates] = useState<Record<string, string>>({});
+  const [completedExpanded, setCompletedExpanded] = useState(false);
   const [balance, setBalance] = useState(0);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -144,10 +146,33 @@ export default function Goals() {
         : [];
 
       const amounts = await calculateSavedAmounts(loadedGoals);
+      const transactions = await getTransactions();
+      const contributionDates: Record<string, string> = {};
+
+      loadedGoals.forEach((goal) => {
+        const latestTransaction = transactions
+          .filter(
+            (transaction: Transaction) =>
+              transaction.goalId === goal.id &&
+              transaction.type === 'despesa'
+          )
+          .sort(
+            (a, b) =>
+              new Date(b.createdAt || b.date).getTime() -
+              new Date(a.createdAt || a.date).getTime()
+          )[0];
+
+        if (latestTransaction) {
+          contributionDates[goal.id] =
+            latestTransaction.createdAt || latestTransaction.date;
+        }
+      });
+
       const currentBalance = await getBalance();
 
       setGoals(loadedGoals);
       setSavedAmounts(amounts);
+      setLastContributionDates(contributionDates);
       setBalance(currentBalance);
     } catch (error) {
       console.error('Erro ao carregar metas:', error);
@@ -259,6 +284,10 @@ export default function Goals() {
 
   // Abre a janela para reforçar uma meta.
   const openMoneyModal = (goal: Goal) => {
+    const saved = savedAmounts[goal.id] ?? 0;
+
+    if (saved >= goal.targetAmount) return;
+
     setSelectedGoal(goal);
     setMoneyAmount('');
     setMoneyModalVisible(true);
@@ -370,15 +399,19 @@ export default function Goals() {
     });
   };
 
-  const totalSaved = Object.values(savedAmounts).reduce(
-    (total, value) => total + value,
-    0
+  const activeGoals = goals.filter(
+    (goal) => (savedAmounts[goal.id] ?? 0) < goal.targetAmount
   );
 
-  const totalTarget = goals.reduce(
-    (total, goal) => total + goal.targetAmount,
-    0
-  );
+  const completedGoals = goals
+    .filter((goal) => (savedAmounts[goal.id] ?? 0) >= goal.targetAmount)
+    .sort(
+      (a, b) =>
+        new Date(lastContributionDates[b.id] || 0).getTime() -
+        new Date(lastContributionDates[a.id] || 0).getTime()
+    );
+
+  const recentCompletedGoals = completedGoals.slice(0, 6);
 
   if (loading) {
     return (
@@ -429,20 +462,26 @@ export default function Goals() {
             As tuas metas
           </Text>
           <Text style={[styles.goalCount, { marginTop: -15 }]}>
-            {goals.length} {goals.length === 1 ? 'meta' : 'metas'}
+            {activeGoals.length} {activeGoals.length === 1 ? 'meta ativa' : 'metas ativas'}
           </Text>
         </View>
 
-        {goals.length === 0 ? (
+        {activeGoals.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Ionicons
               name="flag-outline"
               size={42}
               color={colors.textMuted}
             />
-            <Text style={styles.emptyTitle}>Ainda não tens metas</Text>
+            <Text style={styles.emptyTitle}>
+              {completedGoals.length > 0
+                ? 'Todas as metas estão concluídas!'
+                : 'Ainda não tens metas'}
+            </Text>
             <Text style={styles.emptyDescription}>
-              Cria a tua primeira meta e começa a poupar.
+              {completedGoals.length > 0
+                ? 'Excelente trabalho! Cria uma nova meta e continua a poupar.'
+                : 'Cria a tua primeira meta e começa a poupar.'}
             </Text>
 
             <Pressable
@@ -453,7 +492,7 @@ export default function Goals() {
             </Pressable>
           </View>
         ) : (
-          goals.map((goal) => {
+          activeGoals.map((goal) => {
             const saved = savedAmounts[goal.id] ?? 0;
             const progress =
               goal.targetAmount > 0
@@ -541,6 +580,93 @@ export default function Goals() {
               </Pressable>
             );
           })
+        )}
+
+        {completedGoals.length > 0 && (
+          <View style={styles.completedSection}>
+            <View style={styles.completedSectionHeader}>
+              <Text style={globalStyles.sectionTitle}>Metas concluídas</Text>
+              <Text style={styles.completedCount}>{completedGoals.length}</Text>
+            </View>
+
+            <Pressable
+              style={styles.completedSummaryCard}
+              onPress={() => setCompletedExpanded((expanded) => !expanded)}
+            >
+              <View style={styles.completedSummaryIcon}>
+                <Ionicons name="trophy-outline" size={23} color={colors.income} />
+              </View>
+              <View style={styles.completedSummaryInfo}>
+                <Text style={styles.completedSummaryTitle}>As tuas conquistas</Text>
+                <Text style={styles.completedSummarySubtitle}>
+                  {completedGoals.length}{' '}
+                  {completedGoals.length === 1 ? 'meta concluída' : 'metas concluídas'}
+                </Text>
+              </View>
+              <Ionicons
+                name={completedExpanded ? 'chevron-up' : 'chevron-down'}
+                size={21}
+                color={colors.income}
+              />
+            </Pressable>
+
+            {completedExpanded && (
+              <>
+                {recentCompletedGoals.map((goal) => {
+                  const saved = savedAmounts[goal.id] ?? 0;
+
+                  return (
+                    <View key={goal.id} style={styles.completedGoalCard}>
+                      <View style={styles.goalTop}>
+                        <View style={styles.completedGoalIcon}>
+                          <Ionicons
+                            name={getAreaIcon(goal.area)}
+                            size={23}
+                            color={colors.income}
+                          />
+                        </View>
+                        <View style={styles.goalInfo}>
+                          <Text style={styles.completedGoalName}>{goal.name}</Text>
+                          <Text style={styles.goalArea}>{goal.area}</Text>
+                        </View>
+                        <Ionicons name="checkmark-circle" size={25} color={colors.income} />
+                      </View>
+
+                      <View style={styles.goalDetails}>
+                        <Text style={styles.completedGoalAmount}>{formatMoney(saved)}</Text>
+                        <Text style={styles.goalTarget}>de {formatMoney(goal.targetAmount)}</Text>
+                      </View>
+
+                      <View style={styles.progressBackground}>
+                        <View
+                          style={[
+                            styles.progressFill,
+                            styles.completedProgressFill,
+                            { width: '100%' },
+                          ]}
+                        />
+                      </View>
+
+                      <View style={styles.completedFooter}>
+                        <Text style={styles.completedLabel}>✓ 100% concluído</Text>
+                        <Text style={styles.completedDate}>
+                          {lastContributionDates[goal.id]
+                            ? new Date(lastContributionDates[goal.id]).toLocaleDateString('pt-PT')
+                            : ''}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+
+                {completedGoals.length > 6 && (
+                  <Text style={styles.completedHistoryNote}>
+                    A mostrar as 6 metas concluídas mais recentemente.
+                  </Text>
+                )}
+              </>
+            )}
+          </View>
         )}
       </ScrollView>
 
@@ -974,6 +1100,102 @@ const styles = StyleSheet.create({
     color: colors.primaryLight,
     fontSize: 12,
     marginLeft: 7,
+  },
+  completedSection: {
+    marginTop: 30,
+  },
+  completedSectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  completedCount: {
+    color: colors.income,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  completedSummaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.incomeBackground,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.income,
+    padding: 16,
+    marginBottom: 12,
+  },
+  completedSummaryIcon: {
+    width: 43,
+    height: 43,
+    borderRadius: 13,
+    backgroundColor: colors.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  completedSummaryInfo: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  completedSummaryTitle: {
+    color: colors.income,
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+  completedSummarySubtitle: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    marginTop: 4,
+  },
+  completedGoalCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.income,
+    padding: 17,
+    marginBottom: 12,
+  },
+  completedGoalIcon: {
+    width: 45,
+    height: 45,
+    borderRadius: 14,
+    backgroundColor: colors.incomeBackground,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  completedGoalName: {
+    color: colors.income,
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+  completedGoalAmount: {
+    color: colors.income,
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
+  completedProgressFill: {
+    backgroundColor: colors.income,
+  },
+  completedFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  completedLabel: {
+    color: colors.income,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  completedDate: {
+    color: colors.textMuted,
+    fontSize: 11,
+  },
+  completedHistoryNote: {
+    color: colors.textMuted,
+    fontSize: 11,
+    textAlign: 'center',
+    marginTop: 2,
   },
   modalOverlay: {
     flex: 1,

@@ -496,10 +496,11 @@ export async function getFinancialInsights(): Promise<Insight[]> {
     getPeriodTotals(range.start, range.end)
   );
 
-  // Médias mensais dos cinco períodos anteriores.
-  const averageExpenses =
-    previous.reduce((sum, item) => sum + item.expenses, 0) /
-    INSIGHT_MONTHS;
+ // Contar apenas os meses em que existiram despesas.
+const monthsWithExpenses = previous.filter((period) => period.expenses > 0).length;
+
+// Calcular a média apenas desses meses.
+const averageExpenses = monthsWithExpenses > 0 ? previous.reduce((sum, item) => sum + item.expenses, 0) / monthsWithExpenses: 0;
 
   // Contar apenas os meses em que foram feitas poupanças.
 const monthsWithSavings = previous.filter(
