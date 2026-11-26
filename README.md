@@ -1,108 +1,157 @@
 # 💰 Fingest — Personal Finance Management App
 
-Fingest is a mobile personal finance management application built with **React Native, Expo, and TypeScript**.
+**Fingest** is a cross-platform mobile application designed to simplify personal finance management and help users gain better control over their financial habits.
 
-The project aims to provide a simple and intuitive way to manage personal finances by allowing users to track income and expenses, organize transactions, analyze spending habits, and monitor financial goals through a modern mobile interface.
+Built with **React Native, Expo, and TypeScript**, Fingest allows users to track income and expenses, organize transactions, analyze spending patterns, manage financial goals, and monitor recurring payments through a modern and intuitive interface.
 
-> 🚧 **Currently in development** — new features and improvements are being added as the project evolves.
+---
 
 ## ✨ Features
 
-- 💰 Income and expense tracking
-- 🏷️ Transaction categorization
-- 📅 Transaction history organized by date and month
-- 🔎 Transaction filtering by income and expenses
-- 📊 Financial dashboard with balance, income, and expense overview
-- 📈 Financial statistics and data visualization
-- 🧾 Financial reports and spending summaries
-- 📊 Expense analysis by category and time period
-- 🎯 Financial goals and progress tracking
-- 💾 Local data persistence
-- 🗑️ Transaction management and deletion
-- 👤 User profile and preferences
-- 🌙 Modern dark-themed interface
-- 📱 Cross-platform mobile experience
+### 💰 Financial Management
+- Income and expense tracking
+- Transaction categorization
+- Transaction history organized by date and month
+- Transaction filtering by type and category
+- Transaction management and deletion
+- Recurring transactions and payment management
+
+### 📊 Financial Analytics
+- Financial dashboard with balance, income, and expense overview
+- Interactive charts and financial statistics
+- Expense analysis by category and time period
+- Financial reports and spending summaries
+
+### 🎯 Financial Goals
+- Create and manage financial goals
+- Track savings contributions
+- Monitor goal progress
+- Identify completed financial goals
+
+### 🎨 User Experience
+- Modern dark-themed interface
+- User profile and preferences
+- Intuitive navigation
+- Cross-platform mobile experience
+
+### 💾 Data Management
+- Local data persistence using AsyncStorage
+- Transaction data management
+- Financial information stored on the device
+
+---
 
 ## 🛠️ Technologies
 
-- **React Native**
-- **Expo**
-- **TypeScript**
-- **Expo Router**
-- **AsyncStorage**
-- **React Hooks**
-- **Ionicons**
+| Technology | Purpose |
+|---|---|
+| React Native | Mobile application development |
+| Expo | Development and build environment |
+| TypeScript | Type-safe development |
+| Expo Router | Application navigation |
+| AsyncStorage | Local data persistence |
+| React Hooks | State and lifecycle management |
+| Ionicons | Interface icons |
+| React Native Chart Kit | Financial charts and visualization |
+| React Native SVG | Chart rendering and graphics |
 
-## 📱 Screens
+---
 
-The application is structured around five main areas:
+## 📱 Application Structure
 
-- **Home** — financial overview and recent activity
-- **Transactions** — complete transaction history and filtering
-- **New Transaction** — add income or expenses with categories and dates
-- **Goals** — create and monitor financial goals
-- **Profile** — user preferences and application settings
+The application is organized into five main areas:
+
+- **Home** — Financial overview, balance, statistics, and recent activity.
+- **Transactions** — Transaction history, categorization, and filtering.
+- **New Transaction** — Register income and expenses.
+- **Goals** — Create, manage, and monitor financial goals.
+- **Profile** — User preferences and application settings.
+
+Additional functionality includes recurring payment management.
+
+---
 
 ## 💾 Data Storage
 
-Transaction data is currently stored locally on the device using **AsyncStorage**.
+Fingest currently uses **AsyncStorage** to persist financial information locally on the device.
 
 Each transaction contains information such as:
 
+- Transaction ID
 - Transaction type (income or expense)
-- Value
+- Amount
 - Category
 - Description
-- Date
+- Transaction date
 - Creation date
 
-## 🎯 Project Goals
+Financial goals and recurring transaction information are also managed locally.
 
-This project is being developed as a way to strengthen my knowledge of:
-
-- Mobile application development with React Native
-- TypeScript
-- React Hooks and state management
-- Data persistence
-- Component-based architecture
-- Mobile UI/UX design
-- Git and GitHub workflows
+---
 
 ## 🚀 Getting Started
 
-Clone the repository:
+### Prerequisites
+
+- Node.js
+- npm
+- Expo Go or an Android/iOS emulator
+
+### Installation
+
+**1. Clone the repository**
 
 ```bash
 git clone https://github.com/Joaquim-Alencar/Personal-Finance-Management-App.git
 ```
 
-Navigate to the project:
+**2. Navigate to the project directory**
 
 ```bash
 cd Personal-Finance-Management-App
 ```
 
-Install the dependencies:
+**3. Install dependencies**
 
 ```bash
 npm install
 ```
 
-Start the Expo development server:
+**4. Start the development server**
 
 ```bash
 npx expo start
 ```
 
-You can then run the application using Expo Go, an Android emulator, an iOS simulator, or the web version supported by Expo.
+You can then run the application using Expo Go or an Android/iOS emulator.
+
+---
+
+## 🎯 Project Objectives
+
+Fingest was developed as a personal software engineering project to strengthen practical knowledge of:
+
+- Cross-platform mobile application development
+- React Native and Expo
+- TypeScript
+- React Hooks and state management
+- Local data persistence
+- Component-based architecture
+- Data visualization
+- Mobile UI/UX design
+- Git and GitHub workflows
+
+---
 
 ## 📌 Project Status
 
-🚧 **In Development**
+<kbd>Version 1.0 — Completed</kbd>
 
-Fingest is an ongoing project. The current focus is on implementing the core financial management functionality and improving the user interface.
+The first version of Fingest includes the core personal finance management features, including transaction tracking, financial analytics, recurring payments, and financial goals.
 
-Future development will include more detailed financial analytics, reports, goals, and additional quality-of-life features.
+Future versions may introduce external banking integrations, enhanced financial analytics, and additional capabilities.
+
+---
 
 ## 👤 Author
 
@@ -110,6 +159,8 @@ Future development will include more detailed financial analytics, reports, goal
 
 Computer Engineering Student  
 Instituto Politécnico de Leiria
+
+---
 
 ## 📄 License
 
