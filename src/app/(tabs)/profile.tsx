@@ -21,16 +21,17 @@ import Svg, {
 } from 'react-native-svg';
 
 import {
-  getExpensesByCategory,
-  getFinancialInsights,
-  getMonthlyIncomeExpenses,
-  type ExpensePeriod,
-  type Insight,
-} from '@/utils/finance';
+  getTransactions,
+  type Transaction,
+} from '@/services/transactions';
 
 import { categoryInfo } from '@/components/TransactionItems';
 
+// ==================================================
 // TIPOS
+// ==================================================
+
+type ExpensePeriod = 'month' | 'quarter' | 'year';
 
 type MonthlyIncomeExpense = {
   month: string;
@@ -43,9 +44,34 @@ type CategoryExpense = {
   value: number;
 };
 
+type Insight = {
+  id: string;
+  type: 'warning' | 'success' | 'info';
+  icon: string;
+  title: string;
+  message: string;
+  suggestion: string;
+};
+
 const screenWidth = Dimensions.get('window').width;
 
+// ==================================================
+// FUNÇÕES AUXILIARES
+// ==================================================
+
+function getLocalDate(date: string): Date {
+  return new Date(`${date.slice(0, 10)}T00:00:00`);
+}
+
+function getMonthKey(date: Date): string {
+  return `${date.getFullYear()}-${String(
+    date.getMonth() + 1
+  ).padStart(2, '0')}`;
+}
+
+// ==================================================
 // FORMATAR VALORES EM EUROS
+// ==================================================
 
 function formatMoney(value: number) {
   return `${value.toLocaleString('pt-PT', {
@@ -54,7 +80,202 @@ function formatMoney(value: number) {
   })} €`;
 }
 
+// ==================================================
+// CALCULAR DESPESAS POR CATEGORIA
+// ==================================================
+
+function calculateCategoryExpenses(
+  transactions: Transaction[],
+  period: ExpensePeriod
+): CategoryExpense[] {
+  const now = new Date();
+
+  let startDate: Date;
+
+  if (period === 'month') {
+    startDate = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      1
+    );
+  } else if (period === 'quarter') {
+    startDate = new Date(
+      now.getFullYear(),
+      now.getMonth() - 2,
+      1
+    );
+  } else {
+    startDate = new Date(
+      now.getFullYear(),
+      0,
+      1
+    );
+  }
+
+  const totals: Record<string, number> = {};
+
+  transactions.forEach((transaction) => {
+    const date = getLocalDate(transaction.date);
+
+    if (
+      transaction.type !== 'despesa' ||
+      date < startDate ||
+      date > now
+    ) {
+      return;
+    }
+
+    const category = transaction.category.toLowerCase();
+
+    totals[category] =
+      (totals[category] ?? 0) + transaction.value;
+  });
+
+  return Object.entries(totals)
+    .map(([category, value]) => ({
+      category,
+      value,
+    }))
+    .sort((a, b) => b.value - a.value);
+}
+
+// ==================================================
+// CALCULAR RECEITAS E DESPESAS DOS ÚLTIMOS 6 MESES
+// ==================================================
+
+function calculateMonthlyIncomeExpenses(
+  transactions: Transaction[]
+): MonthlyIncomeExpense[] {
+  const now = new Date();
+
+  const months = Array.from({ length: 6 }, (_, index) => {
+    const date = new Date(
+      now.getFullYear(),
+      now.getMonth() - 5 + index,
+      1
+    );
+
+    return {
+      key: getMonthKey(date),
+      month: date.toLocaleDateString('pt-PT', {
+        month: 'short',
+      }),
+      income: 0,
+      expenses: 0,
+    };
+  });
+
+  const monthMap = new Map(
+    months.map((month) => [month.key, month])
+  );
+
+  transactions.forEach((transaction) => {
+    const date = getLocalDate(transaction.date);
+    const month = monthMap.get(getMonthKey(date));
+
+    if (!month) return;
+
+    if (transaction.type === 'receita') {
+      month.income += transaction.value;
+    } else {
+      month.expenses += transaction.value;
+    }
+  });
+
+  return months.map(({ month, income, expenses }) => ({
+    month,
+    income,
+    expenses,
+  }));
+}
+
+// ==================================================
+// CALCULAR SUGESTÕES INTELIGENTES
+// ==================================================
+
+function calculateFinancialInsights(
+  transactions: Transaction[]
+): Insight[] {
+  const now = new Date();
+
+  const currentMonthTransactions = transactions.filter(
+    (transaction) => {
+      const date = getLocalDate(transaction.date);
+
+      return (
+        date.getMonth() === now.getMonth() &&
+        date.getFullYear() === now.getFullYear()
+      );
+    }
+  );
+
+  const income = currentMonthTransactions
+    .filter((transaction) => transaction.type === 'receita')
+    .reduce((sum, transaction) => sum + transaction.value, 0);
+
+  const expenses = currentMonthTransactions
+    .filter((transaction) => transaction.type === 'despesa')
+    .reduce((sum, transaction) => sum + transaction.value, 0);
+
+  const insights: Insight[] = [];
+
+  if (currentMonthTransactions.length === 0) {
+    return [];
+  }
+
+  if (income > expenses) {
+    insights.push({
+      id: 'balance',
+      type: 'success',
+      icon: 'trending-up',
+      title: 'Bom controlo financeiro!',
+      message: `Tens um saldo positivo de ${formatMoney(income - expenses)} este mês.`,
+      suggestion:
+        'Continua a acompanhar as tuas despesas e mantém este equilíbrio.',
+    });
+  } else if (expenses > income) {
+    insights.push({
+      id: 'balance',
+      type: 'warning',
+      icon: 'trending-down',
+      title: 'Atenção ao teu saldo',
+      message: `As tuas despesas ultrapassam as receitas em ${formatMoney(expenses - income)}.`,
+      suggestion:
+        'Analisa as tuas despesas e identifica onde podes poupar.',
+    });
+  }
+
+  if (expenses > 0) {
+    const categoryTotals = calculateCategoryExpenses(
+      currentMonthTransactions,
+      'month'
+    );
+
+    const highestCategory = categoryTotals[0];
+
+    if (highestCategory) {
+      const category =
+        categoryInfo[highestCategory.category] ??
+        categoryInfo.other;
+
+      insights.push({
+        id: 'expenses',
+        type: 'info',
+        icon: 'pie-chart',
+        title: 'Principal categoria de despesas',
+        message: `${category.name} representa a tua maior despesa, com ${formatMoney(highestCategory.value)}.`,
+        suggestion:
+          'Acompanha esta categoria para perceberes se consegues reduzir os gastos.',
+      });
+    }
+  }
+
+  return insights;
+}
+
+// ==================================================
 // GRÁFICO PERSONALIZADO: RECEITAS VS DESPESAS
+// ==================================================
 
 function IncomeExpenseChart({
   data,
@@ -105,7 +326,7 @@ function IncomeExpenseChart({
 
   const barWidth = Math.min(
     14,
-    (plotWidth / data.length) * 0.28
+    (plotWidth / Math.max(data.length, 1)) * 0.28
   );
 
   const barGap = 4;
@@ -201,7 +422,9 @@ function IncomeExpenseChart({
   );
 }
 
+// ==================================================
 // GRÁFICO CIRCULAR: DESPESAS POR CATEGORIA
+// ==================================================
 
 function CategoryDonut({
   data,
@@ -285,9 +508,7 @@ function CategoryDonut({
                     stroke={category.color}
                     strokeWidth={17}
                     fill="none"
-                    strokeDasharray={`${segmentLength} ${
-                      circumference - segmentLength
-                    }`}
+                    strokeDasharray={`${segmentLength} ${circumference - segmentLength}`}
                     strokeDashoffset={-offset}
                     strokeLinecap="butt"
                     rotation={-90}
@@ -373,7 +594,9 @@ function CategoryDonut({
   );
 }
 
+// ==================================================
 // SUGESTÕES INTELIGENTES
+// ==================================================
 
 function FinancialInsights({
   data,
@@ -416,10 +639,10 @@ function FinancialInsights({
       {data.length > 0 ? (
         <View style={styles.insightsList}>
           {data.map((insight) => {
-            // A evolução das despesas fica sempre a roxo, tal como a cor das poupanças.
-            const color = insight.id === 'expenses'
-              ? '#8175FF'
-              : getInsightColor(insight.type);
+            const color =
+              insight.id === 'expenses'
+                ? '#8175FF'
+                : getInsightColor(insight.type);
 
             return (
               <View
@@ -473,7 +696,9 @@ function FinancialInsights({
   );
 }
 
+// ==================================================
 // COMPONENTE PRINCIPAL
+// ==================================================
 
 export default function Profile() {
   const [categoryExpenses, setCategoryExpenses] =
@@ -488,30 +713,39 @@ export default function Profile() {
   const [selectedPeriod, setSelectedPeriod] =
     useState<ExpensePeriod>('month');
 
-  // CARREGAR OS DADOS
+  const [loading, setLoading] = useState(true);
 
-  const loadChartData = async () => {
+  // CARREGAR DADOS DO SUPABASE
+
+  const loadChartData = useCallback(async () => {
     try {
-      const [
-        categories,
-        incomeExpense,
-        financialInsights,
-      ] = await Promise.all([
-        getExpensesByCategory(selectedPeriod),
-        getMonthlyIncomeExpenses(),
-        getFinancialInsights(),
-      ]);
+      setLoading(true);
 
-      setCategoryExpenses(categories);
-      setIncomeExpenses(incomeExpense);
-      setInsights(financialInsights);
+      const transactions = await getTransactions();
+
+      setCategoryExpenses(
+        calculateCategoryExpenses(
+          transactions,
+          selectedPeriod
+        )
+      );
+
+      setIncomeExpenses(
+        calculateMonthlyIncomeExpenses(transactions)
+      );
+
+      setInsights(
+        calculateFinancialInsights(transactions)
+      );
     } catch (error) {
       console.error(
-        'Erro ao carregar os dados do perfil:',
+        'Erro ao carregar os dados das estatísticas:',
         error
       );
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [selectedPeriod]);
 
   // ATUALIZAR AO ENTRAR NO SEPARADOR
   // E QUANDO MUDAR O PERÍODO
@@ -519,7 +753,7 @@ export default function Profile() {
   useFocusEffect(
     useCallback(() => {
       loadChartData();
-    }, [selectedPeriod])
+    }, [loadChartData])
   );
 
   return (
@@ -535,103 +769,114 @@ export default function Profile() {
         Acompanha a evolução das tuas despesas.
       </Text>
 
-      {/* RECEITAS VS DESPESAS */}
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>
-          Receitas vs Despesas
+      {loading ? (
+        <Text style={styles.emptyText}>
+          A carregar estatísticas...
         </Text>
+      ) : (
+        <>
+          {/* RECEITAS VS DESPESAS */}
 
-        <Text style={styles.description}>
-          Comparação dos últimos 6 meses
-        </Text>
-
-        <View style={styles.legendContainer}>
-          <View style={styles.legendItem}>
-            <View style={styles.incomeColor} />
-
-            <Text style={styles.legendText}>
-              Receitas
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>
+              Receitas vs Despesas
             </Text>
+
+            <Text style={styles.description}>
+              Comparação dos últimos 6 meses
+            </Text>
+
+            <View style={styles.legendContainer}>
+              <View style={styles.legendItem}>
+                <View style={styles.incomeColor} />
+
+                <Text style={styles.legendText}>
+                  Receitas
+                </Text>
+              </View>
+
+              <View style={styles.legendItem}>
+                <View style={styles.expenseColor} />
+
+                <Text style={styles.legendText}>
+                  Despesas
+                </Text>
+              </View>
+            </View>
+
+            {incomeExpenses.some(
+              (item) => item.income > 0 || item.expenses > 0
+            ) ? (
+              <View style={styles.customChart}>
+                <IncomeExpenseChart
+                  data={incomeExpenses}
+                />
+              </View>
+            ) : (
+              <Text style={styles.emptyText}>
+                Ainda não existem dados para comparar.
+              </Text>
+            )}
           </View>
 
-          <View style={styles.legendItem}>
-            <View style={styles.expenseColor} />
+          {/* DESPESAS POR CATEGORIA */}
 
-            <Text style={styles.legendText}>
-              Despesas
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>
+              Despesas por categoria
             </Text>
-          </View>
-        </View>
 
-        {incomeExpenses.length > 0 ? (
-          <View style={styles.customChart}>
-            <IncomeExpenseChart
-              data={incomeExpenses}
+            <Text style={styles.description}>
+              Distribuição das tuas despesas
+            </Text>
+
+            <View style={styles.periodContainer}>
+              {([
+                { value: 'month', label: 'Mês' },
+                { value: 'quarter', label: 'Trimestre' },
+                { value: 'year', label: 'Ano' },
+              ] as const).map((period) => (
+                <Pressable
+                  key={period.value}
+                  onPress={() =>
+                    setSelectedPeriod(period.value)
+                  }
+                  style={[
+                    styles.periodButton,
+                    selectedPeriod === period.value &&
+                      styles.periodButtonActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.periodText,
+                      selectedPeriod === period.value &&
+                        styles.periodTextActive,
+                    ]}
+                  >
+                    {period.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <CategoryDonut
+              data={categoryExpenses}
             />
           </View>
-        ) : (
-          <Text style={styles.emptyText}>
-            Ainda não existem dados para comparar.
-          </Text>
-        )}
-      </View>
 
-      {/* DESPESAS POR CATEGORIA */}
+          {/* SUGESTÕES INTELIGENTES */}
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>
-          Despesas por categoria
-        </Text>
-
-        <Text style={styles.description}>
-          Distribuição das tuas despesas
-        </Text>
-
-        <View style={styles.periodContainer}>
-          {([
-            { value: 'month', label: 'Mês' },
-            { value: 'quarter', label: 'Trimestre' },
-            { value: 'year', label: 'Ano' },
-          ] as const).map((period) => (
-            <Pressable
-              key={period.value}
-              onPress={() =>
-                setSelectedPeriod(period.value)
-              }
-              style={[
-                styles.periodButton,
-                selectedPeriod === period.value &&
-                  styles.periodButtonActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.periodText,
-                  selectedPeriod === period.value &&
-                    styles.periodTextActive,
-                ]}
-              >
-                {period.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <CategoryDonut
-          data={categoryExpenses}
-        />
-      </View>
-
-      {/* SUGESTÕES INTELIGENTES */}
-
-      <FinancialInsights data={insights} />
-
+          <FinancialInsights data={insights} />
+        </>
+      )}
     </ScrollView>
   );
 }
 
+// ==================================================
 // ESTILOS
+// ==================================================
 
 const styles = StyleSheet.create({
   container: {

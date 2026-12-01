@@ -24,27 +24,25 @@
       "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
-   
-"plugins": [
-  "expo-router",
-  [
-    "expo-splash-screen",
-    {
-      "backgroundColor": "#208AEF",
-      "image": "./assets/images/splash-icon.png",
-      "imageWidth": 76
-    }
-  ],
-  "@react-native-community/datetimepicker",
-  [
-    "expo-navigation-bar",
-    {
-      "enforceContrast": false,
-      "style": "light"
-    }
-  ]
-],
-
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#208AEF",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 76
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false,
+          "style": "light"
+        }
+      ]
+    ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
@@ -55,6 +53,12 @@
         "projectId": "211ae49f-27a4-436e-a924-0fcd70487220"
       }
     },
-    "owner": "joaquimalencar"
+    "owner": "joaquimalencar",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/211ae49f-27a4-436e-a924-0fcd70487220"
+    }
   }
 }

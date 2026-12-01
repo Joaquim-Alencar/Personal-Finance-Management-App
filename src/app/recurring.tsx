@@ -1,11 +1,11 @@
 
 import { useCallback, useState } from 'react';
 import {
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -14,10 +14,10 @@ import { router, useFocusEffect } from 'expo-router';
 import MyAlert from '@/components/Myalert';
 
 import {
-    cancelRecurringTransaction,
-    getRecurringTransactions,
-    type Transaction,
-} from '@/storage/transactions';
+  cancelRecurringTransaction,
+  getRecurringTransactions,
+  type RecurringTransaction,
+} from '@/services/recurring';
 
 import { colors } from '@/styles/global';
 
@@ -26,7 +26,7 @@ import { colors } from '@/styles/global';
 // --------------------------------------------------
 
 export default function RecurringScreen() {
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [transactions, setTransactions] = useState<RecurringTransaction[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const [showCancelAlert, setShowCancelAlert] = useState(false);
@@ -48,8 +48,8 @@ export default function RecurringScreen() {
 
       const sortedTransactions = [...data].sort(
         (a, b) =>
-          new Date(a.recurrence!.nextDate).getTime() -
-          new Date(b.recurrence!.nextDate).getTime()
+          new Date(`${a.nextDate}T00:00:00`).getTime() -
+          new Date(`${b.nextDate}T00:00:00`).getTime()
       );
 
       setTransactions(sortedTransactions);
@@ -70,28 +70,24 @@ export default function RecurringScreen() {
   // FORMATAÇÃO DA FREQUÊNCIA
   // --------------------------------------------------
 
-  function getRecurrenceLabel(transaction: Transaction) {
-    const recurrence = transaction.recurrence;
-
-    if (!recurrence) return '';
-
-    const { interval, unit } = recurrence;
+  function getRecurrenceLabel(transaction: RecurringTransaction) {
+    const { intervalValue, unit } = transaction;
 
     if (unit === 'days') {
-      return interval === 1
+      return intervalValue === 1
         ? 'Todos os dias'
-        : `A cada ${interval} dias`;
+        : `A cada ${intervalValue} dias`;
     }
 
     if (unit === 'weeks') {
-      return interval === 1
+      return intervalValue === 1
         ? 'Todas as semanas'
-        : `A cada ${interval} semanas`;
+        : `A cada ${intervalValue} semanas`;
     }
 
-    return interval === 1
+    return intervalValue === 1
       ? 'Todos os meses'
-      : `A cada ${interval} meses`;
+      : `A cada ${intervalValue} meses`;
   }
 
   // --------------------------------------------------
@@ -99,11 +95,14 @@ export default function RecurringScreen() {
   // --------------------------------------------------
 
   function formatDate(date: string) {
-    return new Date(date).toLocaleDateString('pt-PT', {
-      day: '2-digit',
-      month: 'long',
-      year: 'numeric',
-    });
+    return new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(
+      'pt-PT',
+      {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+      }
+    );
   }
 
   // --------------------------------------------------
@@ -111,9 +110,7 @@ export default function RecurringScreen() {
   // --------------------------------------------------
 
   function toggleDetails(id: string) {
-    setSelectedId((currentId) =>
-      currentId === id ? null : id
-    );
+    setSelectedId((currentId) => (currentId === id ? null : id));
   }
 
   // --------------------------------------------------
@@ -370,17 +367,7 @@ export default function RecurringScreen() {
                         </Text>
 
                         <Text style={styles.detailValue}>
-                          {formatDate(transaction.recurrence!.nextDate)}
-                        </Text>
-                      </View>
-
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>
-                          Criada em
-                        </Text>
-
-                        <Text style={styles.detailValue}>
-                          {formatDate(transaction.createdAt)}
+                          {formatDate(transaction.nextDate)}
                         </Text>
                       </View>
 

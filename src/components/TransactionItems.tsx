@@ -2,7 +2,7 @@
 import {
   deleteTransaction,
   getTransactions,
-} from '@/storage/transactions';
+} from '@/services/transactions';
 import { colors } from '@/styles/global';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
@@ -396,16 +396,20 @@ export default function TransactionItem({
 
   // ELIMINAR TRANSAÇÃO
 
-  async function handleDelete() {
-    try {
-      await deleteTransaction(id);
+  // ELIMINAR TRANSAÇÃO
 
-      setShowAlert(false);
-      onDelete();
-    } catch (error) {
-      console.error('Erro ao eliminar transação:', error);
-    }
+async function handleDelete() {
+  try {
+    await deleteTransaction(id);
+
+    setShowAlert(false);
+
+    // Atualizar a lista depois de apagar no Supabase
+    await onDelete();
+  } catch (error) {
+    console.error('Erro ao eliminar transação:', error);
   }
+}
 
   return (
     <>

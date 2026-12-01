@@ -1,13 +1,13 @@
 
 import MyAlert from '@/components/Myalert';
 import {
-  addTransaction,
+  insertTransaction,
   type RecurrenceUnit,
-} from '@/storage/transactions';
+} from '@/services/transactions';
 import { colors, globalStyles } from '@/styles/global';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -16,6 +16,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+
+type AlertMode = 'confirm' | 'info';
 
 export default function HomeScreen() {
   // Variáveis da transação
@@ -31,12 +33,19 @@ export default function HomeScreen() {
   const [recurrenceUnit, setRecurrenceUnit] =
     useState<RecurrenceUnit>('months');
 
-  // Alertas e datepicker
+  // Alertas
   const [showAlert, setShowAlert] = useState(false);
   const [alertTitle, setAlertTitle] = useState('');
   const [alertMessage, setAlertMessage] = useState('');
   const [alertError, setAlertError] = useState(false);
+  const [alertMode, setAlertMode] = useState<AlertMode>('info');
+
+  // Estado do datepicker
   const [showDatePicker, setShowDatePicker] = useState(false);
+
+  // Impedir gravações duplicadas
+  const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false);
 
   function getRecurrenceDescription() {
     const interval = Number(recurrenceInterval);
@@ -50,22 +59,40 @@ export default function HomeScreen() {
     return `A cada ${interval} ${unitLabels[recurrenceUnit]}`;
   }
 
+  // Mostrar alertas informativos ou de erro
+  function showInfoAlert(
+    title: string,
+    message: string,
+    isError: boolean = false
+  ) {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertError(isError);
+    setAlertMode('info');
+    setShowAlert(true);
+  }
+
+  // Validar e pedir confirmação
   function handleSubmit() {
+    if (isSaving) return;
+
     const valorNumerico = Number(valor.replace(',', '.'));
 
-    if (!valor || valorNumerico <= 0 || isNaN(valorNumerico)) {
-      setAlertTitle('Valor inválido');
-      setAlertMessage('Introduz um valor superior a 0 €.');
-      setAlertError(true);
-      setShowAlert(true);
+    if (!valor.trim() || valorNumerico <= 0 || isNaN(valorNumerico)) {
+      showInfoAlert(
+        'Valor inválido',
+        'Introduz um valor superior a 0 €.',
+        true
+      );
       return;
     }
 
     if (!category) {
-      setAlertTitle('Categoria em falta');
-      setAlertMessage('Seleciona uma categoria para a transação.');
-      setAlertError(true);
-      setShowAlert(true);
+      showInfoAlert(
+        'Categoria em falta',
+        'Seleciona uma categoria para a transação.',
+        true
+      );
       return;
     }
 
@@ -77,12 +104,11 @@ export default function HomeScreen() {
         !Number.isInteger(interval) ||
         interval <= 0
       ) {
-        setAlertTitle('Intervalo inválido');
-        setAlertMessage(
-          'Introduz um número inteiro superior a zero para a repetição.'
+        showInfoAlert(
+          'Intervalo inválido',
+          'Introduz um número inteiro superior a zero para a repetição.',
+          true
         );
-        setAlertError(true);
-        setShowAlert(true);
         return;
       }
     }
@@ -106,18 +132,35 @@ export default function HomeScreen() {
     );
 
     setAlertError(false);
+    setAlertMode('confirm');
     setShowAlert(true);
   }
 
+  // Guardar a transação no Supabase
   async function confirmTransaction() {
+    // Impedir uma segunda execução enquanto a primeira está em curso.
+    if (savingRef.current) return;
+
+    savingRef.current = true;
+    setIsSaving(true);
+
+    // Fechar o alerta de confirmação antes de guardar.
+    setShowAlert(false);
+
     try {
-      await addTransaction({
+      // Obter a data local sem conversão UTC.
+      const localDate = [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0'),
+      ].join('-');
+
+      await insertTransaction({
         type: transacao,
         value: Number(valor.replace(',', '.')),
         category,
         description,
-        date: date.toISOString(),
-
+        date: localDate,
         recurrence: recurrenceEnabled
           ? {
               interval: Number(recurrenceInterval),
@@ -126,17 +169,32 @@ export default function HomeScreen() {
           : undefined,
       });
 
-      setShowAlert(false);
+      // Limpar os campos depois de guardar.
+      setValor('');
+      setDescription('');
+      setCategory('');
+      setRecurrenceEnabled(false);
+      setRecurrenceInterval('1');
+      setRecurrenceUnit('months');
+      setDate(new Date());
 
-      console.log('TRANSAÇÃO GUARDADA');
+      // Mostrar apenas um alerta de sucesso.
+      showInfoAlert(
+        'Sucesso',
+        'Transação guardada na tua conta!'
+      );
+
     } catch (error) {
       console.error('Erro ao guardar transação:', error);
 
-      setShowAlert(false);
-      setAlertTitle('Erro');
-      setAlertMessage('Não foi possível guardar a transação.');
-      setAlertError(true);
-      setShowAlert(true);
+      showInfoAlert(
+        'Erro',
+        'Não foi possível guardar a transação.',
+        true
+      );
+    } finally {
+      savingRef.current = false;
+      setIsSaving(false);
     }
   }
 
@@ -448,8 +506,8 @@ export default function HomeScreen() {
             </View>
 
             <Text style={styles.recurrenceHint}>
-              A transação será criada automaticamente quando chegar a data
-              prevista, desde que abras a aplicação.
+              A transação será criada automaticamente pelo servidor,
+              mesmo que não abras a aplicação.
             </Text>
           </View>
         )}
@@ -457,11 +515,16 @@ export default function HomeScreen() {
 
       {/* Adicionar */}
       <Pressable
-        style={[globalStyles.primaryButton, { marginTop: 20 }]}
+        style={[
+          globalStyles.primaryButton,
+          { marginTop: 20 },
+          isSaving && { opacity: 0.5 },
+        ]}
         onPress={handleSubmit}
+        disabled={isSaving}
       >
         <Text style={globalStyles.primaryButtonText}>
-          adicionar {transacao}
+          {isSaving ? 'A guardar...' : `Adicionar ${transacao}`}
         </Text>
       </Pressable>
 
@@ -470,16 +533,16 @@ export default function HomeScreen() {
         visible={showAlert}
         title={alertTitle}
         message={alertMessage}
-        showCancel={!alertError}
+        showCancel={alertMode === 'confirm'}
         cancelText="Cancelar"
-        confirmText={alertError ? 'OK' : 'Adicionar'}
+        confirmText={alertMode === 'confirm' ? 'Adicionar' : 'OK'}
         onCancel={() => setShowAlert(false)}
         type={alertError ? 'error' : 'success'}
         onConfirm={() => {
-          if (alertError) {
-            setShowAlert(false);
-          } else {
+          if (alertMode === 'confirm') {
             confirmTransaction();
+          } else {
+            setShowAlert(false);
           }
         }}
       />

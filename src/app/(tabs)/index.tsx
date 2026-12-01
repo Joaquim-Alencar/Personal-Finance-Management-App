@@ -1,21 +1,14 @@
 
 import TransactionItem from '@/components/TransactionItems';
+import { getTransactions } from '@/services/transactions';
+import { globalStyles } from '@/styles/global';
 import {
   getRecurringAmountThisMonth,
-  getTransactions,
-} from '@/storage/transactions';
-import { globalStyles } from '@/styles/global';
-
-import {
-  getBalance,
-  getMonthlyBalance,
-  getMonthlyBalanceType,
-  getPercentage,
-} from '@/utils/finance';
+  getRecurringTransactions,
+} from '../../services/recurring';
 
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-
 import { useCallback, useState } from 'react';
 
 import {
@@ -27,83 +20,72 @@ import {
   View,
 } from 'react-native';
 
-// --------------------------------------------------
-// Tipo da transação
-// --------------------------------------------------
-
-type Transaction = {
-  id: string;
-  type: 'despesa' | 'receita';
-  value: number;
-  category: string;
-  description: string;
-  date: string;
-  createdAt: string;
-};
-
-// --------------------------------------------------
-// HOME
-// --------------------------------------------------
+import type { Transaction } from '@/services/transactions';
 
 export default function HomeScreen() {
-
-  // --------------------------------------------------
-  // Valores financeiros
-  // --------------------------------------------------
-
   const [saldo, setSaldo] = useState(0);
   const [monthlyBalance, setMonthlyBalance] = useState(0);
   const [monthlyIncome, setMonthlyIncome] = useState(0);
   const [monthlyExpense, setMonthlyExpense] = useState(0);
 
-  // --------------------------------------------------
-  // Cobranças recorrentes
-  // --------------------------------------------------
-
   const [recurringAmount, setRecurringAmount] = useState(0);
   const [recurringCount, setRecurringCount] = useState(0);
-
-  // --------------------------------------------------
-  // Transações recentes
-  // --------------------------------------------------
 
   const [recentTransactions, setRecentTransactions] =
     useState<Transaction[]>([]);
 
-  // --------------------------------------------------
-  // Carregar dados
-  // --------------------------------------------------
-
   async function loadFinanceData() {
     try {
-      const total = await getBalance();
-      const monthly = await getMonthlyBalance();
+      const [transactions, recurring, amountToBeCharged] =
+        await Promise.all([
+          getTransactions(),
+          getRecurringTransactions(),
+          getRecurringAmountThisMonth(),
+        ]);
 
-      const income = await getMonthlyBalanceType('receita');
-      const expense = await getMonthlyBalanceType('despesa');
+      const now = new Date();
+      const currentMonth = now.getMonth();
+      const currentYear = now.getFullYear();
 
-      const transactions = await getTransactions();
+      const currentMonthTransactions = transactions.filter(
+        (transaction) => {
+          const date = new Date(
+            `${transaction.date.slice(0, 10)}T00:00:00`
+          );
 
-      // -------------------- Dados financeiros
+          return (
+            date.getMonth() === currentMonth &&
+            date.getFullYear() === currentYear
+          );
+        }
+      );
+
+      const total = transactions.reduce(
+        (sum, transaction) =>
+          sum +
+          (transaction.type === 'receita'
+            ? transaction.value
+            : -transaction.value),
+        0
+      );
+
+      const income = currentMonthTransactions
+        .filter((transaction) => transaction.type === 'receita')
+        .reduce((sum, transaction) => sum + transaction.value, 0);
+
+      const expense = currentMonthTransactions
+        .filter((transaction) => transaction.type === 'despesa')
+        .reduce((sum, transaction) => sum + transaction.value, 0);
+
+      const monthly = income - expense;
 
       setSaldo(total);
       setMonthlyBalance(monthly);
       setMonthlyIncome(income);
-      setMonthlyExpense(Math.abs(expense));
-
-      // -------------------- Cobranças recorrentes
-
-      const recurring = transactions.filter(
-        (transaction) => transaction.recurrence
-      );
-
-      const amountToBeCharged =
-        await getRecurringAmountThisMonth();
+      setMonthlyExpense(expense);
 
       setRecurringAmount(amountToBeCharged);
       setRecurringCount(recurring.length);
-
-      // -------------------- Transações recentes
 
       const sortedTransactions = [...transactions].sort(
         (a, b) =>
@@ -111,17 +93,11 @@ export default function HomeScreen() {
           new Date(a.date).getTime()
       );
 
-      setRecentTransactions(
-        sortedTransactions.slice(0, 3)
-      );
+      setRecentTransactions(sortedTransactions.slice(0, 3));
     } catch (error) {
       console.error('Erro ao carregar dados da Home:', error);
     }
   }
-
-  // --------------------------------------------------
-  // Atualizar quando entramos na Home
-  // --------------------------------------------------
 
   useFocusEffect(
     useCallback(() => {
@@ -129,44 +105,29 @@ export default function HomeScreen() {
     }, [])
   );
 
-  // --------------------------------------------------
-  // Percentagem mensal
-  // --------------------------------------------------
-
+  // Percentagem de variação face ao saldo anterior ao mês atual.
   const previousBalance = saldo - monthlyBalance;
 
-  const monthlyPercentage = getPercentage(
-    saldo,
-    previousBalance
-  );
-
-  // --------------------------------------------------
-  // Cor da percentagem
-  // --------------------------------------------------
+  const monthlyPercentage =
+    previousBalance !== 0
+      ? (monthlyBalance / Math.abs(previousBalance)) * 100
+      : monthlyBalance > 0
+        ? 100
+        : 0;
 
   const percentageColor =
     monthlyPercentage > 0
       ? '#6EE7A8'
       : monthlyPercentage < 0
-      ? '#FF6B6B'
-      : '#FFD166';
-
-  // --------------------------------------------------
-  // Ícone da percentagem
-  // --------------------------------------------------
+        ? '#FF6B6B'
+        : '#FFD166';
 
   const percentageIcon: keyof typeof Ionicons.glyphMap =
     monthlyPercentage > 0
       ? 'trending-up'
       : monthlyPercentage < 0
-      ? 'trending-down'
-      : 'remove';
-
-
-
-  // --------------------------------------------------
-  // Renderização
-  // --------------------------------------------------
+        ? 'trending-down'
+        : 'remove';
 
   return (
     <ScrollView
@@ -175,10 +136,7 @@ export default function HomeScreen() {
         paddingBottom: 100,
       }}
     >
-
-      {/* ==================================================
-          TÍTULO
-      ================================================== */}
+      {/* TÍTULO */}
 
       <Text
         style={[
@@ -198,9 +156,7 @@ export default function HomeScreen() {
         Aqui está o resumo das suas finanças
       </Text>
 
-      {/* ==================================================
-          CARD DO SALDO
-      ================================================== */}
+      {/* CARD DO SALDO */}
 
       <View style={styles.balanceCard}>
         <View style={styles.balanceHeader}>
@@ -256,92 +212,87 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {/* ==================================================
-          RECEITAS / DESPESAS
-      ================================================== */}
+      {/* RECEITAS / DESPESAS */}
+
       <Pressable onPress={() => router.push('/profile')}>
-      <View style={styles.summaryRow}>
+        <View style={styles.summaryRow}>
+          {/* Receitas */}
 
-        {/* Receitas */}
-
-        <View style={styles.summaryCard}>
-          <View
-            style={[
-              styles.summaryIcon,
-              styles.incomeIconBackground,
-            ]}
-          >
-            <Ionicons
-              name="arrow-down"
-              size={20}
-              color="#6EE7A8"
-            />
-          </View>
-
-          <View style={styles.summaryInfo}>
-            <Text style={styles.summaryLabel}>
-              Receitas
-            </Text>
-
-            <Text
+          <View style={styles.summaryCard}>
+            <View
               style={[
-                styles.summaryValue,
-                styles.incomeValue,
+                styles.summaryIcon,
+                styles.incomeIconBackground,
               ]}
             >
-              +{monthlyIncome.toFixed(2)} €
-            </Text>
+              <Ionicons
+                name="arrow-down"
+                size={20}
+                color="#6EE7A8"
+              />
+            </View>
 
-            <Text style={styles.summaryPeriod}>
-              Este mês
-            </Text>
+            <View style={styles.summaryInfo}>
+              <Text style={styles.summaryLabel}>
+                Receitas
+              </Text>
+
+              <Text
+                style={[
+                  styles.summaryValue,
+                  styles.incomeValue,
+                ]}
+              >
+                +{monthlyIncome.toFixed(2)} €
+              </Text>
+
+              <Text style={styles.summaryPeriod}>
+                Este mês
+              </Text>
+            </View>
           </View>
-        </View>
 
-        {/* Despesas */}
+          {/* Despesas */}
 
-        <View style={styles.summaryCard}>
-          <View
-            style={[
-              styles.summaryIcon,
-              styles.expenseIconBackground,
-            ]}
-          >
-            <Ionicons
-              name="arrow-up"
-              size={20}
-              color="#FF6B6B"
-            />
-          </View>
-
-          <View style={styles.summaryInfo}>
-            <Text style={styles.summaryLabel}>
-              Despesas
-            </Text>
-
-            <Text
+          <View style={styles.summaryCard}>
+            <View
               style={[
-                styles.summaryValue,
-                styles.expenseValue,
+                styles.summaryIcon,
+                styles.expenseIconBackground,
               ]}
             >
-              -{monthlyExpense.toFixed(2)} €
-            </Text>
+              <Ionicons
+                name="arrow-up"
+                size={20}
+                color="#FF6B6B"
+              />
+            </View>
 
-            <Text style={styles.summaryPeriod}>
-              Este mês
-            </Text>
+            <View style={styles.summaryInfo}>
+              <Text style={styles.summaryLabel}>
+                Despesas
+              </Text>
+
+              <Text
+                style={[
+                  styles.summaryValue,
+                  styles.expenseValue,
+                ]}
+              >
+                -{monthlyExpense.toFixed(2)} €
+              </Text>
+
+              <Text style={styles.summaryPeriod}>
+                Este mês
+              </Text>
+            </View>
           </View>
         </View>
-      </View>
       </Pressable>
 
-      {/* ==================================================
-          COBRANÇAS RECORRENTES
-      ================================================== */}
+      {/* COBRANÇAS RECORRENTES */}
 
       <View style={styles.recurringCard}>
-
         <View style={styles.recurringHeader}>
           <View>
             <Text style={styles.recurringTitle}>
@@ -392,12 +343,9 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {/* ==================================================
-          TRANSAÇÕES RECENTES
-      ================================================== */}
+      {/* TRANSAÇÕES RECENTES */}
 
       <View style={styles.transactionsSection}>
-
         <View style={styles.transactionsHeader}>
           <Text style={styles.transactionsTitle}>
             Transações recentes
@@ -452,14 +400,12 @@ export default function HomeScreen() {
               </Text>
 
               <Text style={styles.emptyText}>
-                As tuas transações recentes
-                vão aparecer aqui.
+                As tuas transações recentes vão aparecer aqui.
               </Text>
             </View>
           )}
         </View>
       </View>
-
     </ScrollView>
   );
 }
@@ -469,9 +415,6 @@ export default function HomeScreen() {
 // ==================================================
 
 const styles = StyleSheet.create({
-
-  // CARD DO SALDO
-
   balanceCard: {
     marginTop: 24,
     backgroundColor: '#6758FF',
@@ -546,8 +489,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  // RECEITAS / DESPESAS
-
   summaryRow: {
     flexDirection: 'row',
     gap: 10,
@@ -610,8 +551,6 @@ const styles = StyleSheet.create({
     fontSize: 9,
     marginTop: 2,
   },
-
-  // COBRANÇAS RECORRENTES
 
   recurringCard: {
     backgroundColor: '#19172A',
@@ -682,8 +621,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-
-  // TRANSAÇÕES RECENTES
 
   transactionsSection: {
     marginTop: 28,

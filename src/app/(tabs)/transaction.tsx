@@ -2,8 +2,8 @@
 import TransactionItem from '@/components/TransactionItems';
 import {
   getTransactions,
-  Transaction,
-} from '@/storage/transactions';
+  type Transaction,
+} from '@/services/transactions';
 import { colors, globalStyles } from '@/styles/global';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
@@ -53,15 +53,15 @@ export default function TransactionsScreen() {
 
   // -------------------- Carregar transações
 
-  async function loadTransactions() {
+  const loadTransactions = useCallback(async () => {
     try {
       const data = await getTransactions();
 
       // Ordenar da data mais recente para a mais antiga
-      const sortedTransactions = data.sort((a, b) => {
+      const sortedTransactions = [...data].sort((a, b) => {
         return (
-          new Date(b.date).getTime() -
-          new Date(a.date).getTime()
+          new Date(`${b.date.slice(0, 10)}T00:00:00`).getTime() -
+          new Date(`${a.date.slice(0, 10)}T00:00:00`).getTime()
         );
       });
 
@@ -69,13 +69,13 @@ export default function TransactionsScreen() {
     } catch (error) {
       console.error('Erro ao carregar transações:', error);
     }
-  }
+  }, []);
 
   // Atualiza as transações sempre que entramos nesta página
   useFocusEffect(
     useCallback(() => {
       loadTransactions();
-    }, [])
+    }, [loadTransactions])
   );
 
   // -------------------- Filtrar transações
@@ -98,13 +98,12 @@ export default function TransactionsScreen() {
 
   const groupedTransactions = filteredTransactions.reduce(
     (groups, transaction) => {
-      const month = new Date(transaction.date).toLocaleDateString(
-        'pt-PT',
-        {
-          month: 'long',
-          year: 'numeric',
-        }
-      );
+      const date = new Date(`${transaction.date.slice(0, 10)}T00:00:00`);
+
+      const month = date.toLocaleDateString('pt-PT', {
+        month: 'long',
+        year: 'numeric',
+      });
 
       if (!groups[month]) {
         groups[month] = [];
@@ -220,7 +219,11 @@ export default function TransactionsScreen() {
             <Ionicons
               name="funnel-outline"
               size={19}
-              color={categoria !== 'all' ? colors.white : colors.textSecondary}
+              color={
+                categoria !== 'all'
+                  ? colors.white
+                  : colors.textSecondary
+              }
             />
           </Pressable>
         </View>
@@ -424,18 +427,19 @@ const styles = StyleSheet.create({
   },
 
   // Botão de categoria
-categoryButton: {
-  width: 46,
-  height: 46,
-  alignItems: 'center',
-  justifyContent: 'center',
-  borderRadius: 14,
-  backgroundColor: colors.surfaceLight,
-},
 
-categoryButtonSelected: {
-  backgroundColor: colors.primary,
-},
+  categoryButton: {
+    width: 46,
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: colors.surfaceLight,
+  },
+
+  categoryButtonSelected: {
+    backgroundColor: colors.primary,
+  },
 
   categoryButtonText: {
     color: colors.textSecondary,

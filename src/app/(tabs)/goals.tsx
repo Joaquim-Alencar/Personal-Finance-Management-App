@@ -1,6 +1,5 @@
 
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -17,21 +16,19 @@ import {
 } from 'react-native';
 
 import MyAlert from '@/components/Myalert';
-import { addTransaction, getTransactions, Transaction } from '@/storage/transactions';
+import {
+  createGoal as createGoalInDatabase,
+  deleteGoal as deleteGoalFromDatabase,
+  getGoals,
+  type Goal,
+  type GoalArea,
+  type GoalPriority,
+} from '@/services/goals';
+import {
+  getTransactions,
+  insertTransaction,
+} from '@/services/transactions';
 import { colors, globalStyles } from '@/styles/global';
-import { getBalance } from '@/utils/finance';
-
-const STORAGE_KEY = '@fingest_goals';
-
-type Priority = 'Baixa' | 'Média' | 'Alta';
-
-type Goal = {
-  id: string;
-  name: string;
-  area: string;
-  priority: Priority;
-  targetAmount: number;
-};
 
 type AlertConfig = {
   title: string;
@@ -43,7 +40,7 @@ type AlertConfig = {
   onConfirm: () => void | Promise<void>;
 };
 
-const areas = [
+const areas: GoalArea[] = [
   'Viagem',
   'Tecnologia',
   'Casa',
@@ -52,7 +49,7 @@ const areas = [
   'Outro',
 ];
 
-const priorities: Priority[] = ['Baixa', 'Média', 'Alta'];
+const priorities: GoalPriority[] = ['Baixa', 'Média', 'Alta'];
 
 const formatMoney = (value: number) =>
   value.toLocaleString('pt-PT', {
@@ -65,7 +62,9 @@ const parseMoney = (value: string) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const getAreaIcon = (area: string): keyof typeof Ionicons.glyphMap => {
+const getAreaIcon = (
+  area: string
+): keyof typeof Ionicons.glyphMap => {
   switch (area) {
     case 'Viagem':
       return 'airplane-outline';
@@ -84,8 +83,11 @@ const getAreaIcon = (area: string): keyof typeof Ionicons.glyphMap => {
 
 export default function Goals() {
   const [goals, setGoals] = useState<Goal[]>([]);
-  const [savedAmounts, setSavedAmounts] = useState<Record<string, number>>({});
-  const [lastContributionDates, setLastContributionDates] = useState<Record<string, string>>({});
+  const [savedAmounts, setSavedAmounts] = useState<
+    Record<string, number>
+  >({});
+  const [lastContributionDates, setLastContributionDates] =
+    useState<Record<string, string>>({});
   const [completedExpanded, setCompletedExpanded] = useState(false);
   const [balance, setBalance] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -97,26 +99,25 @@ export default function Goals() {
   const [selectedGoal, setSelectedGoal] = useState<Goal | null>(null);
 
   const [goalName, setGoalName] = useState('');
-  const [goalArea, setGoalArea] = useState('Outro');
-  const [goalPriority, setGoalPriority] = useState<Priority>('Média');
+  const [goalArea, setGoalArea] = useState<GoalArea>('Outro');
+  const [goalPriority, setGoalPriority] =
+    useState<GoalPriority>('Média');
   const [targetAmount, setTargetAmount] = useState('');
 
   const [moneyAmount, setMoneyAmount] = useState('');
 
-  // Estado que controla o MyAlert.
-  const [alertConfig, setAlertConfig] = useState<AlertConfig | null>(null);
+  const [alertConfig, setAlertConfig] =
+    useState<AlertConfig | null>(null);
 
-  // Função reutilizável para apresentar avisos.
   const showAlert = useCallback((config: AlertConfig) => {
     setAlertConfig(config);
   }, []);
 
-  // Fecha o MyAlert.
   const closeAlert = () => {
     setAlertConfig(null);
   };
 
-  // Calcula quanto já foi poupado em cada meta.
+  // Calcula o valor poupado em cada meta através das transações do Supabase.
   const calculateSavedAmounts = async (allGoals: Goal[]) => {
     const transactions = await getTransactions();
 
@@ -125,14 +126,31 @@ export default function Goals() {
     allGoals.forEach((goal) => {
       amounts[goal.id] = transactions
         .filter(
-          (transaction: Transaction) =>
+          (transaction) =>
             transaction.type === 'despesa' &&
             transaction.goalId === goal.id
         )
-        .reduce((total, transaction) => total + transaction.value, 0);
+        .reduce(
+          (total, transaction) => total + transaction.value,
+          0
+        );
     });
 
     return amounts;
+  };
+
+  // Calcula o saldo através das transações do Supabase.
+  const calculateBalance = async () => {
+    const transactions = await getTransactions();
+
+    return transactions.reduce(
+      (total, transaction) =>
+        total +
+        (transaction.type === 'receita'
+          ? transaction.value
+          : -transaction.value),
+      0
+    );
   };
 
   // Carrega metas, transações e saldo.
@@ -140,35 +158,40 @@ export default function Goals() {
     try {
       setLoading(true);
 
-      const storedGoals = await AsyncStorage.getItem(STORAGE_KEY);
-      const loadedGoals: Goal[] = storedGoals
-        ? JSON.parse(storedGoals)
-        : [];
+      const [loadedGoals, transactions, currentBalance] =
+        await Promise.all([
+          getGoals(),
+          getTransactions(),
+          calculateBalance(),
+        ]);
 
-      const amounts = await calculateSavedAmounts(loadedGoals);
-      const transactions = await getTransactions();
+      const amounts: Record<string, number> = {};
       const contributionDates: Record<string, string> = {};
 
       loadedGoals.forEach((goal) => {
-        const latestTransaction = transactions
+        const goalTransactions = transactions
           .filter(
-            (transaction: Transaction) =>
+            (transaction) =>
               transaction.goalId === goal.id &&
               transaction.type === 'despesa'
-          )
-          .sort(
-            (a, b) =>
-              new Date(b.createdAt || b.date).getTime() -
-              new Date(a.createdAt || a.date).getTime()
-          )[0];
+          );
+
+        amounts[goal.id] = goalTransactions.reduce(
+          (total, transaction) => total + transaction.value,
+          0
+        );
+
+        const latestTransaction = [...goalTransactions].sort(
+          (a, b) =>
+            new Date(b.createdAt || b.date).getTime() -
+            new Date(a.createdAt || a.date).getTime()
+        )[0];
 
         if (latestTransaction) {
           contributionDates[goal.id] =
             latestTransaction.createdAt || latestTransaction.date;
         }
       });
-
-      const currentBalance = await getBalance();
 
       setGoals(loadedGoals);
       setSavedAmounts(amounts);
@@ -196,24 +219,8 @@ export default function Goals() {
     }, [loadData])
   );
 
-  // Guarda apenas os dados da meta, sem savedAmount.
-  const saveGoals = async (updatedGoals: Goal[]) => {
-    await AsyncStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(updatedGoals)
-    );
-
-    setGoals(updatedGoals);
-
-    const amounts = await calculateSavedAmounts(updatedGoals);
-    setSavedAmounts(amounts);
-
-    const currentBalance = await getBalance();
-    setBalance(currentBalance);
-  };
-
-  // Cria uma meta.
-  const createGoal = async () => {
+  // Cria uma meta diretamente no Supabase.
+  const handleCreateGoal = async () => {
     const amount = parseMoney(targetAmount);
 
     if (!goalName.trim()) {
@@ -240,17 +247,17 @@ export default function Goals() {
       return;
     }
 
-    const newGoal: Goal = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      name: goalName.trim(),
-      area: goalArea,
-      priority: goalPriority,
-      targetAmount: amount,
-    };
-
     try {
       setSubmitting(true);
-      await saveGoals([...goals, newGoal]);
+
+      await createGoalInDatabase({
+        name: goalName.trim(),
+        area: goalArea,
+        priority: goalPriority,
+        targetAmount: amount,
+      });
+
+      await loadData();
 
       setGoalName('');
       setGoalArea('Outro');
@@ -293,8 +300,8 @@ export default function Goals() {
     setMoneyModalVisible(true);
   };
 
-  // Adiciona dinheiro à meta através de uma transação.
-  const addMoney = async () => {
+  // Adiciona dinheiro à meta através de uma transação no Supabase.
+  const handleAddMoney = async () => {
     const amount = parseMoney(moneyAmount);
 
     if (!selectedGoal) return;
@@ -314,7 +321,7 @@ export default function Goals() {
     try {
       setSubmitting(true);
 
-      const currentBalance = await getBalance();
+      const currentBalance = await calculateBalance();
 
       if (amount > currentBalance) {
         showAlert({
@@ -328,25 +335,26 @@ export default function Goals() {
         return;
       }
 
-      await addTransaction({
+      await insertTransaction({
         type: 'despesa',
         value: amount,
         category: 'savings',
         description: `Reforço da meta: ${selectedGoal.name}`,
-        date: new Date().toISOString(),
+        date: new Date().toISOString().slice(0, 10),
         goalId: selectedGoal.id,
       });
 
-      // O valor poupado será recalculado a partir das transações.
       await loadData();
 
       setMoneyModalVisible(false);
       setMoneyAmount('');
+
+      const goalNameForMessage = selectedGoal.name;
       setSelectedGoal(null);
 
       showAlert({
         title: 'Sucesso',
-        message: `${formatMoney(amount)} adicionados à meta "${selectedGoal.name}".`,
+        message: `${formatMoney(amount)} adicionados à meta "${goalNameForMessage}".`,
         type: 'success',
         showCancel: false,
         confirmText: 'OK',
@@ -368,8 +376,8 @@ export default function Goals() {
     }
   };
 
-  // Confirma a eliminação de uma meta através do MyAlert.
-  const deleteGoal = (goal: Goal) => {
+  // Confirma a eliminação de uma meta no Supabase.
+  const handleDeleteGoal = (goal: Goal) => {
     showAlert({
       title: 'Eliminar meta',
       message: `Tens a certeza de que queres eliminar "${goal.name}"? As transações associadas não serão eliminadas.`,
@@ -378,11 +386,8 @@ export default function Goals() {
       confirmText: 'Eliminar',
       onConfirm: async () => {
         try {
-          const updatedGoals = goals.filter(
-            (item) => item.id !== goal.id
-          );
-
-          await saveGoals(updatedGoals);
+          await deleteGoalFromDatabase(goal.id);
+          await loadData();
         } catch (error) {
           console.error('Erro ao eliminar meta:', error);
 
@@ -404,7 +409,9 @@ export default function Goals() {
   );
 
   const completedGoals = goals
-    .filter((goal) => (savedAmounts[goal.id] ?? 0) >= goal.targetAmount)
+    .filter(
+      (goal) => (savedAmounts[goal.id] ?? 0) >= goal.targetAmount
+    )
     .sort(
       (a, b) =>
         new Date(lastContributionDates[b.id] || 0).getTime() -
@@ -462,7 +469,8 @@ export default function Goals() {
             As tuas metas
           </Text>
           <Text style={[styles.goalCount, { marginTop: -15 }]}>
-            {activeGoals.length} {activeGoals.length === 1 ? 'meta ativa' : 'metas ativas'}
+            {activeGoals.length}{' '}
+            {activeGoals.length === 1 ? 'meta ativa' : 'metas ativas'}
           </Text>
         </View>
 
@@ -521,7 +529,7 @@ export default function Goals() {
 
                   <Pressable
                     hitSlop={10}
-                    onPress={() => deleteGoal(goal)}
+                    onPress={() => handleDeleteGoal(goal)}
                   >
                     <Ionicons
                       name="ellipsis-vertical"
@@ -585,22 +593,36 @@ export default function Goals() {
         {completedGoals.length > 0 && (
           <View style={styles.completedSection}>
             <View style={styles.completedSectionHeader}>
-              <Text style={globalStyles.sectionTitle}>Metas concluídas</Text>
-              <Text style={styles.completedCount}>{completedGoals.length}</Text>
+              <Text style={globalStyles.sectionTitle}>
+                Metas concluídas
+              </Text>
+              <Text style={styles.completedCount}>
+                {completedGoals.length}
+              </Text>
             </View>
 
             <Pressable
               style={styles.completedSummaryCard}
-              onPress={() => setCompletedExpanded((expanded) => !expanded)}
+              onPress={() =>
+                setCompletedExpanded((expanded) => !expanded)
+              }
             >
               <View style={styles.completedSummaryIcon}>
-                <Ionicons name="trophy-outline" size={23} color={colors.income} />
+                <Ionicons
+                  name="trophy-outline"
+                  size={23}
+                  color={colors.income}
+                />
               </View>
               <View style={styles.completedSummaryInfo}>
-                <Text style={styles.completedSummaryTitle}>As tuas conquistas</Text>
+                <Text style={styles.completedSummaryTitle}>
+                  As tuas conquistas
+                </Text>
                 <Text style={styles.completedSummarySubtitle}>
                   {completedGoals.length}{' '}
-                  {completedGoals.length === 1 ? 'meta concluída' : 'metas concluídas'}
+                  {completedGoals.length === 1
+                    ? 'meta concluída'
+                    : 'metas concluídas'}
                 </Text>
               </View>
               <Ionicons
@@ -616,7 +638,10 @@ export default function Goals() {
                   const saved = savedAmounts[goal.id] ?? 0;
 
                   return (
-                    <View key={goal.id} style={styles.completedGoalCard}>
+                    <View
+                      key={goal.id}
+                      style={styles.completedGoalCard}
+                    >
                       <View style={styles.goalTop}>
                         <View style={styles.completedGoalIcon}>
                           <Ionicons
@@ -626,15 +651,27 @@ export default function Goals() {
                           />
                         </View>
                         <View style={styles.goalInfo}>
-                          <Text style={styles.completedGoalName}>{goal.name}</Text>
-                          <Text style={styles.goalArea}>{goal.area}</Text>
+                          <Text style={styles.completedGoalName}>
+                            {goal.name}
+                          </Text>
+                          <Text style={styles.goalArea}>
+                            {goal.area}
+                          </Text>
                         </View>
-                        <Ionicons name="checkmark-circle" size={25} color={colors.income} />
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={25}
+                          color={colors.income}
+                        />
                       </View>
 
                       <View style={styles.goalDetails}>
-                        <Text style={styles.completedGoalAmount}>{formatMoney(saved)}</Text>
-                        <Text style={styles.goalTarget}>de {formatMoney(goal.targetAmount)}</Text>
+                        <Text style={styles.completedGoalAmount}>
+                          {formatMoney(saved)}
+                        </Text>
+                        <Text style={styles.goalTarget}>
+                          de {formatMoney(goal.targetAmount)}
+                        </Text>
                       </View>
 
                       <View style={styles.progressBackground}>
@@ -648,10 +685,14 @@ export default function Goals() {
                       </View>
 
                       <View style={styles.completedFooter}>
-                        <Text style={styles.completedLabel}>✓ 100% concluído</Text>
+                        <Text style={styles.completedLabel}>
+                          ✓ 100% concluído
+                        </Text>
                         <Text style={styles.completedDate}>
                           {lastContributionDates[goal.id]
-                            ? new Date(lastContributionDates[goal.id]).toLocaleDateString('pt-PT')
+                            ? new Date(
+                                lastContributionDates[goal.id]
+                              ).toLocaleDateString('pt-PT')
                             : ''}
                         </Text>
                       </View>
@@ -684,7 +725,9 @@ export default function Goals() {
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Criar nova meta</Text>
-              <Pressable onPress={() => setCreateModalVisible(false)}>
+              <Pressable
+                onPress={() => setCreateModalVisible(false)}
+              >
                 <Ionicons
                   name="close"
                   size={25}
@@ -739,7 +782,8 @@ export default function Goals() {
                   <Text
                     style={[
                       styles.optionText,
-                      goalPriority === priority && styles.selectedOptionText,
+                      goalPriority === priority &&
+                        styles.selectedOptionText,
                     ]}
                   >
                     {priority}
@@ -763,7 +807,7 @@ export default function Goals() {
                 styles.primaryButton,
                 submitting && styles.disabledButton,
               ]}
-              onPress={createGoal}
+              onPress={handleCreateGoal}
               disabled={submitting}
             >
               {submitting ? (
@@ -791,8 +835,12 @@ export default function Goals() {
         >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Adicionar dinheiro</Text>
-              <Pressable onPress={() => setMoneyModalVisible(false)}>
+              <Text style={styles.modalTitle}>
+                Adicionar dinheiro
+              </Text>
+              <Pressable
+                onPress={() => setMoneyModalVisible(false)}
+              >
                 <Ionicons
                   name="close"
                   size={25}
@@ -811,7 +859,9 @@ export default function Goals() {
                   Saldo disponível: {formatMoney(balance)}
                 </Text>
 
-                <Text style={styles.inputLabel}>Valor a adicionar (€)</Text>
+                <Text style={styles.inputLabel}>
+                  Valor a adicionar (€)
+                </Text>
                 <TextInput
                   style={styles.input}
                   placeholder="Ex.: 50"
@@ -826,7 +876,7 @@ export default function Goals() {
                     styles.primaryButton,
                     submitting && styles.disabledButton,
                   ]}
-                  onPress={addMoney}
+                  onPress={handleAddMoney}
                   disabled={submitting}
                 >
                   {submitting ? (
