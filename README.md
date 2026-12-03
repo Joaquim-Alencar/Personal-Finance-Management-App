@@ -14,7 +14,9 @@
 
 **Fingest** is a cross-platform mobile application designed to simplify personal finance management and help users gain better control over their financial habits.
 
-Built with **React Native, Expo, and TypeScript**, Fingest allows users to track income and expenses, organize transactions, analyze spending patterns, manage financial goals, and monitor recurring payments through a modern and intuitive interface.
+Built with **React Native, Expo, TypeScript, and Supabase**, Fingest provides a modern and intuitive environment to track income and expenses, organize transactions, analyze spending patterns, manage financial goals, and monitor recurring payments.
+
+Version **2.0** introduces a major architectural improvement: the integration of **Supabase and PostgreSQL**, replacing local financial data storage with a centralized cloud database, enabling secure authentication and synchronized financial information.
 
 ---
 
@@ -26,13 +28,16 @@ Built with **React Native, Expo, and TypeScript**, Fingest allows users to track
 - Transaction history organized by date and month
 - Transaction filtering by type and category
 - Transaction management and deletion
-- Recurring transactions and payment management
+- Recurring income and expense management
+- Automatic processing of scheduled recurring transactions
 
 ### 📊 Financial Analytics
 - Financial dashboard with balance, income, and expense overview
 - Interactive charts and financial statistics
 - Expense analysis by category and time period
-- Financial reports and spending summaries
+- Comparison of current spending against historical averages
+- Intelligent financial insights and personalized suggestions
+- Savings analysis and spending pattern monitoring
 
 ### 🎯 Financial Goals
 - Create and manage financial goals
@@ -40,16 +45,25 @@ Built with **React Native, Expo, and TypeScript**, Fingest allows users to track
 - Monitor goal progress
 - Identify completed financial goals
 
+### 🔁 Recurring Transactions
+- Configure recurring income and expenses
+- Daily, weekly, and monthly recurrence intervals
+- Automatically generate transactions when they become due
+- Server-side processing through Supabase scheduled jobs
+- Manage and cancel active recurring transactions
+
+### 🔐 Authentication & Security
+- User registration and login
+- Individual user accounts
+- Persistent authentication sessions
+- Secure access to personal financial information
+- Row Level Security (RLS) policies to isolate user data
+
 ### 🎨 User Experience
 - Modern dark-themed interface
 - User profile and preferences
 - Intuitive navigation
 - Cross-platform mobile experience
-
-### 💾 Data Management
-- Local data persistence using AsyncStorage
-- Transaction data management
-- Financial information stored on the device
 
 ---
 
@@ -57,15 +71,52 @@ Built with **React Native, Expo, and TypeScript**, Fingest allows users to track
 
 | Technology | Purpose |
 |---|---|
-| React Native | Mobile application development |
+| React Native | Cross-platform mobile application development |
 | Expo | Development and build environment |
 | TypeScript | Type-safe development |
 | Expo Router | Application navigation |
-| AsyncStorage | Local data persistence |
+| Supabase | Backend infrastructure and authentication |
+| PostgreSQL | Relational database for financial information |
+| Supabase Row Level Security | User-level data access protection |
+| Supabase Cron (pg_cron) | Scheduled processing of recurring transactions |
+| AsyncStorage | Persistent authentication session storage |
 | React Hooks | State and lifecycle management |
 | Ionicons | Interface icons |
 | React Native Chart Kit | Financial charts and visualization |
 | React Native SVG | Chart rendering and graphics |
+
+---
+
+## 🏗️ Architecture & Data Management
+
+Version 2.0 introduces **Supabase** as the backend infrastructure, using **PostgreSQL** as the relational database.
+
+Unlike the previous version, which stored financial information locally using AsyncStorage, the new architecture centralizes financial data in a cloud database.
+
+### Database Structure
+
+The application uses four main database tables:
+
+- **profiles** — Stores user profile information.
+- **transactions** — Stores income and expense records.
+- **goals** — Stores financial goals and target amounts.
+- **recurring_transactions** — Stores recurring transaction configurations and scheduling information.
+
+### Benefits of the Supabase Integration
+
+- **Cloud-based storage:** Financial information is stored remotely instead of relying exclusively on local device storage.
+- **Data persistence:** User information remains available across application sessions and supported devices.
+- **Authentication:** Each user has an individual account and authenticated session.
+- **Data isolation:** Row Level Security (RLS) ensures users can only access their own financial records.
+- **Relational data management:** PostgreSQL provides structured relationships between users, transactions, and financial goals.
+- **Automatic recurring transactions:** Scheduled server-side processing generates due transactions without requiring the user to open the application.
+- **Scalability:** A backend architecture provides a stronger foundation for future features and integrations.
+
+### Security
+
+Supabase Authentication manages user identity and sessions, while PostgreSQL Row Level Security policies enforce access restrictions at database level.
+
+This ensures that financial records are associated with their respective authenticated users.
 
 ---
 
@@ -77,27 +128,9 @@ The application is organized into five main areas:
 - **Transactions** — Transaction history, categorization, and filtering.
 - **New Transaction** — Register income and expenses.
 - **Goals** — Create, manage, and monitor financial goals.
-- **Analytics** — financial activity through charts and statistics.
+- **Analytics** — Financial activity through charts, statistics, and intelligent insights.
 
-Additional functionality includes recurring payment management.
-
----
-
-## 💾 Data Storage
-
-Fingest currently uses **AsyncStorage** to persist financial information locally on the device.
-
-Each transaction contains information such as:
-
-- Transaction ID
-- Transaction type (income or expense)
-- Amount
-- Category
-- Description
-- Transaction date
-- Creation date
-
-Financial goals and recurring transaction information are also managed locally.
+Additional functionality includes authentication, recurring transaction management, and automatic scheduled processing.
 
 ---
 
@@ -108,6 +141,7 @@ Financial goals and recurring transaction information are also managed locally.
 - Node.js
 - npm
 - Expo Go or an Android/iOS emulator
+- A Supabase project
 
 ### Installation
 
@@ -129,13 +163,26 @@ cd Personal-Finance-Management-App
 npm install
 ```
 
-**4. Start the development server**
+**4. Configure environment variables**
+
+Create a `.env` file in the project root directory:
+
+```env
+EXPO_PUBLIC_SUPABASE_URL=your_supabase_project_url
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+```
+
+Replace the placeholder values with your own Supabase project credentials.
+
+**5. Start the development server**
 
 ```bash
 npx expo start
 ```
 
 You can then run the application using Expo Go or an Android/iOS emulator.
+
+> Note: A configured Supabase project with the required database tables, authentication setup, and security policies is necessary for the application to operate correctly.
 
 ---
 
@@ -146,9 +193,13 @@ Fingest was developed as a personal software engineering project to strengthen p
 - Cross-platform mobile application development
 - React Native and Expo
 - TypeScript
+- Backend integration and cloud services
+- Supabase and PostgreSQL
+- Authentication and authorization
+- Database design and relational data modeling
+- Row Level Security (RLS)
+- Automated background processing and scheduled jobs
 - React Hooks and state management
-- Local data persistence
-- Component-based architecture
 - Data visualization
 - Mobile UI/UX design
 - Git and GitHub workflows
@@ -157,11 +208,21 @@ Fingest was developed as a personal software engineering project to strengthen p
 
 ## 📌 Project Status
 
-<kbd>Version 1.0 — Completed</kbd>
+<kbd>Version 2.0 — Released</kbd>
 
-The first version of Fingest includes the core personal finance management features, including transaction tracking, financial analytics, recurring payments, and financial goals.
+Version 2.0 represents a major evolution of Fingest, introducing a cloud-based backend powered by Supabase and PostgreSQL.
 
-Future versions may introduce external banking integrations, enhanced financial analytics, and additional capabilities.
+The application now includes individual user authentication, centralized financial data storage, database-level access control, and automated server-side processing of recurring transactions.
+
+These improvements establish a more robust and scalable foundation for future development.
+
+### Future Improvements
+
+- External banking integrations
+- Enhanced financial analytics
+- Budget planning and management
+- Financial notifications and reminders
+- Additional reporting capabilities
 
 ---
 
