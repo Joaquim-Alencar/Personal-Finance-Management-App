@@ -1,4 +1,6 @@
-import { getTransactions } from '@/storage/transactions';
+
+import { getTransactions } from '@/services/transactions';
+
 
 
 // --------------------------------------------------
@@ -378,7 +380,7 @@ export type Insight = {
 
 
 // Número de meses usados para calcular a média.
-const INSIGHT_MONTHS = 5;
+const INSIGHT_MONTHS = 12;
 
 
 function getMonthRange(monthOffset: number, day: number) {
@@ -416,6 +418,28 @@ function formatInsightMoney(value: number) {
     currency: 'EUR',
     maximumFractionDigits: 2,
   });
+}
+
+function translateCategory(category: string): string {
+  const translations: Record<string, string> = {
+    food: 'Alimentação',
+    groceries: 'Supermercado',
+    transport: 'Transportes',
+    housing: 'Habitação',
+    bills: 'Contas',
+    utilities: 'Serviços',
+    health: 'Saúde',
+    education: 'Educação',
+    entertainment: 'Entretenimento',
+    shopping: 'Compras',
+    technology: 'Tecnologia',
+    travel: 'Viagens',
+    subscriptions: 'Subscrições',
+    savings: 'Poupanças',
+    other: 'Outros',
+  };
+
+  return translations[category.toLowerCase()] ?? category;
 }
 
 export async function getFinancialInsights(): Promise<Insight[]> {
@@ -561,47 +585,86 @@ const averageSavings =
       icon: 'wallet',
     });
   }
-
-  // --------------------------------------------------
+// --------------------------------------------------
 // 2. ANÁLISE POR CATEGORIA
 // --------------------------------------------------
 
-// Somar os valores anteriores de cada categoria.
-const previousCategoryTotals: Record<string, number> = {};
+// Criar os 12 períodos mensais anteriores completos.
+const previousCategoryRanges = Array.from(
+  { length: 12 },
+  (_, index) => {
+    const monthStart = new Date(
+      now.getFullYear(),
+      now.getMonth() - (index + 1),
+      1
+    );
 
-for (const period of previous) {
-  for (const [category, value] of Object.entries(period.categories)) {
-    previousCategoryTotals[category] =
-      (previousCategoryTotals[category] || 0) + value;
+    const monthEnd = new Date(
+      monthStart.getFullYear(),
+      monthStart.getMonth() + 1,
+      1
+    );
+
+    return {
+      start: monthStart,
+      end: monthEnd,
+    };
+  }
+);
+
+// Obter as despesas de cada categoria nos 12 meses anteriores.
+const previousCategoryPeriods = previousCategoryRanges.map(
+  (range) =>
+    getPeriodTotals(range.start, range.end)
+);
+
+// Reunir todas as categorias que tiveram despesas.
+const allCategories = new Set<string>();
+
+for (const period of previousCategoryPeriods) {
+  for (const category of Object.keys(period.categories)) {
+    allCategories.add(category);
   }
 }
 
-// Procurar as duas categorias com maior aumento percentual.
-const highestCategories: {
+// Comparar cada categoria individualmente.
+const categoryComparisons: {
   name: string;
   current: number;
   average: number;
   increase: number;
 }[] = [];
 
-for (const [category, currentValue] of Object.entries(current.categories)) {
-  // Só contar os meses em que houve despesas nesta categoria.
-  const monthsWithExpenses = previous.filter(
-    (period) => (period.categories[category] || 0) > 0
-  ).length;
+for (const category of allCategories) {
+  let total = 0;
+  let monthsWithExpenses = 0;
 
-  const average =
-    monthsWithExpenses > 0
-      ? (previousCategoryTotals[category] || 0) / monthsWithExpenses
-      : 0;
+  // Somar apenas os meses em que houve despesas.
+  for (const period of previousCategoryPeriods) {
+    const value = period.categories[category] || 0;
 
-  if (average <= 0 || currentValue <= average) {
-    continue;
+    if (value > 0) {
+      total += value;
+      monthsWithExpenses++;
+    }
   }
 
-  const increase = ((currentValue - average) / average) * 100;
+  if (monthsWithExpenses === 0) continue;
 
-  highestCategories.push({
+  // Média individual da categoria.
+  const average = total / monthsWithExpenses;
+
+  // Despesas da categoria no mês atual.
+  const currentValue = current.categories[category] || 0;
+
+  // Só identificar aumentos.
+  if (currentValue <= average) continue;
+
+  // Percentagem de aumento.
+  const increase =
+    ((currentValue - average) / average) * 100;
+
+  categoryComparisons.push({
     name: category,
     current: currentValue,
     average,
@@ -609,32 +672,39 @@ for (const [category, currentValue] of Object.entries(current.categories)) {
   });
 }
 
-// Ordenar por aumento percentual e ficar com as duas primeiras.
-highestCategories.sort((a, b) => b.increase - a.increase);
+// Ordenar pela maior percentagem de aumento.
+categoryComparisons.sort(
+  (a, b) => b.increase - a.increase
+);
 
-const topCategories = highestCategories.slice(0, 2);
+// Selecionar as duas categorias com maior aumento.
+const topCategories = categoryComparisons.slice(0, 2);
 
 if (topCategories.length > 0) {
   for (const category of topCategories) {
-    insights.push({
-      id: `category-${category.name}`,
-      title: `Aumento em ${category.name}`,
-      message: `${category.name} está ${category.increase.toFixed(1)}% acima da tua média.`,
-      suggestion: `Gastaste ${formatInsightMoney(category.current)} nesta categoria. A média é ${formatInsightMoney(category.average)}.`,
-      type: category.increase >= 25 ? 'warning' : 'info',
-      icon: 'pie-chart',
-    });
-  }
+  const categoryName = translateCategory(category.name);
+
+  insights.push({
+    id: `category-${category.name}`,
+    title: `Aumento em ${categoryName}`,
+    message: `${categoryName} está ${category.increase.toFixed(1)}% acima da tua média.`,
+    suggestion: `Gastaste ${formatInsightMoney(category.current)} nesta categoria. A média é ${formatInsightMoney(category.average)}.`,
+    type: category.increase >= 25 ? 'warning' : 'info',
+    icon: 'pie-chart',
+  });
+}
+
 } else {
   insights.push({
     id: 'category',
     title: 'Análise por categoria',
-    message: 'Não encontrámos aumentos relevantes nas categorias.',
+    message: 'Não encontrámos aumentos nas tuas categorias.',
     suggestion: 'Continua a acompanhar os teus gastos para identificares alterações nos teus hábitos.',
     type: 'success',
     icon: 'pie-chart',
   });
 }
+
   // --------------------------------------------------
   // 3. EVOLUÇÃO DAS POUPANÇAS
   // --------------------------------------------------

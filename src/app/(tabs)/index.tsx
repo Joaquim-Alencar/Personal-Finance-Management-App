@@ -3,8 +3,8 @@ import TransactionItem from '@/components/TransactionItems';
 import { getTransactions } from '@/services/transactions';
 import { globalStyles } from '@/styles/global';
 import {
-  getRecurringAmountThisMonth,
   getRecurringTransactions,
+  type RecurringTransaction,
 } from '../../services/recurring';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -22,6 +22,87 @@ import {
 
 import type { Transaction } from '@/services/transactions';
 
+
+function getOccurrencesRemainingThisMonth(
+  recurring: RecurringTransaction,
+  now: Date
+): number {
+  const today = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  );
+
+  const monthStart = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    1
+  );
+
+  const monthEnd = new Date(
+    now.getFullYear(),
+    now.getMonth() + 1,
+    0
+  );
+
+  let occurrenceDate = new Date(
+    `${recurring.nextDate.slice(0, 10)}T00:00:00`
+  );
+
+  let occurrences = 0;
+  let safetyLimit = 0;
+
+  while (
+    occurrenceDate <= monthEnd &&
+    safetyLimit < 10000
+  ) {
+    if (
+      occurrenceDate >= today &&
+      occurrenceDate >= monthStart
+    ) {
+      occurrences++;
+    }
+
+    if (recurring.unit === 'days') {
+      occurrenceDate.setDate(
+        occurrenceDate.getDate() + recurring.intervalValue
+      );
+    } else if (recurring.unit === 'weeks') {
+      occurrenceDate.setDate(
+        occurrenceDate.getDate() +
+          recurring.intervalValue * 7
+      );
+    } else if (recurring.unit === 'months') {
+      const anchorDay =
+        recurring.anchorDay ?? occurrenceDate.getDate();
+
+      const targetMonth = new Date(
+        occurrenceDate.getFullYear(),
+        occurrenceDate.getMonth() + recurring.intervalValue,
+        1
+      );
+
+      const lastDay = new Date(
+        targetMonth.getFullYear(),
+        targetMonth.getMonth() + 1,
+        0
+      ).getDate();
+
+      occurrenceDate = new Date(
+        targetMonth.getFullYear(),
+        targetMonth.getMonth(),
+        Math.min(anchorDay, lastDay)
+      );
+    } else {
+      break;
+    }
+
+    safetyLimit++;
+  }
+
+  return occurrences;
+}
+
 export default function HomeScreen() {
   const [saldo, setSaldo] = useState(0);
   const [monthlyBalance, setMonthlyBalance] = useState(0);
@@ -33,71 +114,81 @@ export default function HomeScreen() {
 
   const [recentTransactions, setRecentTransactions] =
     useState<Transaction[]>([]);
+async function loadFinanceData() {
+  try {
+    const [transactions, recurring] = await Promise.all([
+      getTransactions(),
+      getRecurringTransactions(),
+    ]);
 
-  async function loadFinanceData() {
-    try {
-      const [transactions, recurring, amountToBeCharged] =
-        await Promise.all([
-          getTransactions(),
-          getRecurringTransactions(),
-          getRecurringAmountThisMonth(),
-        ]);
+    const now = new Date();
+    const currentMonth = now.getMonth();
+    const currentYear = now.getFullYear();
 
-      const now = new Date();
-      const currentMonth = now.getMonth();
-      const currentYear = now.getFullYear();
+    const currentMonthTransactions = transactions.filter(
+      (transaction) => {
+        const date = new Date(
+          `${transaction.date.slice(0, 10)}T00:00:00`
+        );
 
-      const currentMonthTransactions = transactions.filter(
-        (transaction) => {
-          const date = new Date(
-            `${transaction.date.slice(0, 10)}T00:00:00`
-          );
+        return (
+          date.getMonth() === currentMonth &&
+          date.getFullYear() === currentYear
+        );
+      }
+    );
 
-          return (
-            date.getMonth() === currentMonth &&
-            date.getFullYear() === currentYear
-          );
-        }
-      );
+    const total = transactions.reduce(
+      (sum, transaction) =>
+        sum +
+        (transaction.type === 'receita'
+          ? transaction.value
+          : -transaction.value),
+      0
+    );
 
-      const total = transactions.reduce(
-        (sum, transaction) =>
-          sum +
-          (transaction.type === 'receita'
-            ? transaction.value
-            : -transaction.value),
-        0
-      );
+    const income = currentMonthTransactions
+      .filter((transaction) => transaction.type === 'receita')
+      .reduce((sum, transaction) => sum + transaction.value, 0);
 
-      const income = currentMonthTransactions
-        .filter((transaction) => transaction.type === 'receita')
-        .reduce((sum, transaction) => sum + transaction.value, 0);
+    const expense = currentMonthTransactions
+      .filter((transaction) => transaction.type === 'despesa')
+      .reduce((sum, transaction) => sum + transaction.value, 0);
 
-      const expense = currentMonthTransactions
-        .filter((transaction) => transaction.type === 'despesa')
-        .reduce((sum, transaction) => sum + transaction.value, 0);
+    const monthly = income - expense;
 
-      const monthly = income - expense;
+    // Calcular o saldo líquido das recorrências deste mês
+    const recurringBalance = recurring.reduce((sum, item) => {
+  const occurrences = getOccurrencesRemainingThisMonth(item, now);
 
-      setSaldo(total);
-      setMonthlyBalance(monthly);
-      setMonthlyIncome(income);
-      setMonthlyExpense(expense);
+  const total = item.value * occurrences;
 
-      setRecurringAmount(amountToBeCharged);
-      setRecurringCount(recurring.length);
+  return sum + (
+    item.type === 'receita'
+      ? total
+      : -total
+  );
+}, 0);
 
-      const sortedTransactions = [...transactions].sort(
-        (a, b) =>
-          new Date(b.date).getTime() -
-          new Date(a.date).getTime()
-      );
+    setSaldo(total);
+    setMonthlyBalance(monthly);
+    setMonthlyIncome(income);
+    setMonthlyExpense(expense);
 
-      setRecentTransactions(sortedTransactions.slice(0, 3));
-    } catch (error) {
-      console.error('Erro ao carregar dados da Home:', error);
-    }
+    setRecurringAmount(recurringBalance);
+    setRecurringCount(recurring.length);
+
+    const sortedTransactions = [...transactions].sort(
+      (a, b) =>
+        new Date(b.date).getTime() -
+        new Date(a.date).getTime()
+    );
+
+    setRecentTransactions(sortedTransactions.slice(0, 3));
+  } catch (error) {
+    console.error('Erro ao carregar dados da Home:', error);
   }
+}
 
   useFocusEffect(
     useCallback(() => {
@@ -313,7 +404,20 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        <Text style={styles.recurringAmount}>
+        <Text
+          style={[
+            styles.recurringAmount,
+            {
+              color:
+                recurringAmount > 0
+                  ? '#6EE7A8'
+                  : recurringAmount < 0
+                    ? '#FF6B6B'
+                    : '#A78BFA',
+            },
+          ]}
+        >
+          {recurringAmount > 0 ? '+' : ''}
           {recurringAmount.toFixed(2)} €
         </Text>
 

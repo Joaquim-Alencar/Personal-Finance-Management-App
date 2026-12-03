@@ -39,17 +39,17 @@ export default function RootLayout() {
   }, []);
 
   // Redirecionar conforme o estado da autenticação
-  useEffect(() => {
-    if (!sessionChecked) return;
+useEffect(() => {
+  if (!sessionChecked) return;
 
-    const inTabs = segments[0] === '(tabs)';
+  const inLogin = segments[0] === 'login';
 
-    if (hasSession && !inTabs) {
-      router.replace('/(tabs)');
-    } else if (!hasSession && inTabs) {
-      router.replace('/login');
-    }
-  }, [sessionChecked, hasSession, segments, router]);
+  if (!hasSession && !inLogin) {
+    router.replace('/login');
+  } else if (hasSession && inLogin) {
+    router.replace('/(tabs)');
+  }
+}, [sessionChecked, hasSession, segments, router]);
 
   if (!sessionChecked) {
     return null;

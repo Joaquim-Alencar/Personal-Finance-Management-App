@@ -25,6 +25,11 @@ import {
   type Transaction,
 } from '@/services/transactions';
 
+import {
+  getFinancialInsights,
+  type Insight,
+} from '@/utils/finance';
+
 import { categoryInfo } from '@/components/TransactionItems';
 
 // ==================================================
@@ -44,14 +49,6 @@ type CategoryExpense = {
   value: number;
 };
 
-type Insight = {
-  id: string;
-  type: 'warning' | 'success' | 'info';
-  icon: string;
-  title: string;
-  message: string;
-  suggestion: string;
-};
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -189,89 +186,7 @@ function calculateMonthlyIncomeExpenses(
   }));
 }
 
-// ==================================================
-// CALCULAR SUGESTÕES INTELIGENTES
-// ==================================================
 
-function calculateFinancialInsights(
-  transactions: Transaction[]
-): Insight[] {
-  const now = new Date();
-
-  const currentMonthTransactions = transactions.filter(
-    (transaction) => {
-      const date = getLocalDate(transaction.date);
-
-      return (
-        date.getMonth() === now.getMonth() &&
-        date.getFullYear() === now.getFullYear()
-      );
-    }
-  );
-
-  const income = currentMonthTransactions
-    .filter((transaction) => transaction.type === 'receita')
-    .reduce((sum, transaction) => sum + transaction.value, 0);
-
-  const expenses = currentMonthTransactions
-    .filter((transaction) => transaction.type === 'despesa')
-    .reduce((sum, transaction) => sum + transaction.value, 0);
-
-  const insights: Insight[] = [];
-
-  if (currentMonthTransactions.length === 0) {
-    return [];
-  }
-
-  if (income > expenses) {
-    insights.push({
-      id: 'balance',
-      type: 'success',
-      icon: 'trending-up',
-      title: 'Bom controlo financeiro!',
-      message: `Tens um saldo positivo de ${formatMoney(income - expenses)} este mês.`,
-      suggestion:
-        'Continua a acompanhar as tuas despesas e mantém este equilíbrio.',
-    });
-  } else if (expenses > income) {
-    insights.push({
-      id: 'balance',
-      type: 'warning',
-      icon: 'trending-down',
-      title: 'Atenção ao teu saldo',
-      message: `As tuas despesas ultrapassam as receitas em ${formatMoney(expenses - income)}.`,
-      suggestion:
-        'Analisa as tuas despesas e identifica onde podes poupar.',
-    });
-  }
-
-  if (expenses > 0) {
-    const categoryTotals = calculateCategoryExpenses(
-      currentMonthTransactions,
-      'month'
-    );
-
-    const highestCategory = categoryTotals[0];
-
-    if (highestCategory) {
-      const category =
-        categoryInfo[highestCategory.category] ??
-        categoryInfo.other;
-
-      insights.push({
-        id: 'expenses',
-        type: 'info',
-        icon: 'pie-chart',
-        title: 'Principal categoria de despesas',
-        message: `${category.name} representa a tua maior despesa, com ${formatMoney(highestCategory.value)}.`,
-        suggestion:
-          'Acompanha esta categoria para perceberes se consegues reduzir os gastos.',
-      });
-    }
-  }
-
-  return insights;
-}
 
 // ==================================================
 // GRÁFICO PERSONALIZADO: RECEITAS VS DESPESAS
@@ -734,9 +649,9 @@ export default function Profile() {
         calculateMonthlyIncomeExpenses(transactions)
       );
 
-      setInsights(
-        calculateFinancialInsights(transactions)
-      );
+      const financialInsights = await getFinancialInsights();
+
+setInsights(financialInsights);
     } catch (error) {
       console.error(
         'Erro ao carregar os dados das estatísticas:',
